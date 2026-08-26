@@ -35,7 +35,7 @@ class TalentBrewFetcher(GenericFetcher):
 
         first_html = response.text
         first_url = str(response.url)
-        jobs = self._extract_jobs_from_html(first_html, first_url)
+        page_jobs = {1: self._extract_jobs_from_html(first_html, first_url)}
         total = self._meta_int(first_html, "search-analytics-total-jobs")
         page_size = self._analytics_page_size(first_html)
         if not total or not page_size:
@@ -45,7 +45,7 @@ class TalentBrewFetcher(GenericFetcher):
 
         page_count = min(self.MAX_PAGES, math.ceil(total / page_size))
         if page_count <= 1:
-            return self._job_detail_links_only(jobs, first_url)
+            return self._job_detail_links_only(page_jobs[1], first_url)
 
         def fetch_page(page_number: int) -> List[Job]:
             if self.stop_requested():
@@ -66,9 +66,18 @@ class TalentBrewFetcher(GenericFetcher):
             max_workers=self.PAGE_WORKERS,
             thread_name_prefix="talentbrew-page",
         ) as executor:
-            futures = [executor.submit(fetch_page, page) for page in range(2, page_count + 1)]
+            futures = {
+                executor.submit(fetch_page, page): page
+                for page in range(2, page_count + 1)
+            }
             for future in as_completed(futures):
-                jobs.extend(future.result())
+                if self.stop_requested():
+                    break
+                page_jobs[futures[future]] = future.result()
+
+        # ``as_completed`` is intentionally unordered; restore board page
+        # order before persistence so repeated crawls produce stable output.
+        jobs = [job for page in sorted(page_jobs) for job in page_jobs[page]]
 
         detail_jobs = self._job_detail_links_only(jobs, first_url)
         unique = {}
@@ -93,25 +102,28 @@ class TalentBrewFetcher(GenericFetcher):
         return urljoin(str(response.url), html.unescape(match.group(1))) if match else ""
 
     @staticmethod
-    def _meta_int(page_html: str, name: str) -> int:
-        match = re.search(
-            rf'''<meta[^>]+name=["']{re.escape(name)}["'][^>]+content=["'](\d+)["']''',
-            page_html,
-            re.IGNORECASE,
-        )
-        return int(match.group(1)) if match else 0
+    def _meta_content(page_html: str, name: str) -> str:
+        """Read a named meta value regardless of HTML attribute ordering."""
+        for attributes in re.findall(r"<meta\b([^>]*)>", page_html, re.I):
+            name_match = re.search(r'''\bname\s*=\s*["']([^"']+)["']''', attributes, re.I)
+            if not name_match or name_match.group(1).casefold() != name.casefold():
+                continue
+            content_match = re.search(r'''\bcontent\s*=\s*["']([^"']*)["']''', attributes, re.I)
+            return html.unescape(content_match.group(1)) if content_match else ""
+        return ""
+
+    @classmethod
+    def _meta_int(cls, page_html: str, name: str) -> int:
+        value = cls._meta_content(page_html, name)
+        return int(value) if value.isdigit() else 0
 
     @staticmethod
     def _analytics_page_size(page_html: str) -> int:
-        match = re.search(
-            r'''<meta[^>]+name=["']search-analytics-jobIds["'][^>]+content=["']([^"']*)["']''',
-            page_html,
-            re.IGNORECASE,
-        )
-        if not match:
+        value = TalentBrewFetcher._meta_content(page_html, "search-analytics-jobIds")
+        if not value:
             return 0
         try:
-            value = json.loads(html.unescape(match.group(1)))
+            value = json.loads(value)
             return len(value) if isinstance(value, dict) else 0
         except (json.JSONDecodeError, TypeError):
             return 0

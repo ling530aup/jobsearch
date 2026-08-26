@@ -21,7 +21,7 @@ class AmazonFetcher(CareerFetcher):
         offset = 0
         limit = 100
 
-        while True:
+        while not self.stop_requested():
             params = {
                 "radius": "24km",
                 "offset": offset,
@@ -36,6 +36,8 @@ class AmazonFetcher(CareerFetcher):
                     break
 
                 data = response.json()
+                if not isinstance(data, dict):
+                    break
                 job_list = data.get("jobs", [])
 
                 if not job_list:
@@ -44,6 +46,8 @@ class AmazonFetcher(CareerFetcher):
                 new_jobs = 0
                 known_urls = {job.canonical_url for job in jobs}
                 for job_data in job_list:
+                    if not isinstance(job_data, dict):
+                        continue
                     job_id = job_data.get("id_icims")
                     title = job_data.get("title", "")
                     location = job_data.get("location", "")
@@ -65,8 +69,11 @@ class AmazonFetcher(CareerFetcher):
                         new_jobs += 1
 
                 # Check if we've fetched all jobs
-                total_hits = data.get("hits", 0)
-                if len(jobs) >= total_hits or len(job_list) < limit:
+                total_hits = data.get("hits")
+                if (
+                    len(job_list) < limit
+                    or (isinstance(total_hits, int) and total_hits > 0 and len(jobs) >= total_hits)
+                ):
                     break
 
                 if new_jobs == 0:

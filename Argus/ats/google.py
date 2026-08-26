@@ -58,6 +58,8 @@ class GoogleFetcher(CareerFetcher):
             return first_jobs
 
         def fetch_page(page_number: int) -> Tuple[int, List[Job]]:
+            if self.stop_requested():
+                return page_number, []
             try:
                 response = self.client.get(self._page_url(page_number))
                 if response.status_code != 200:
@@ -81,6 +83,8 @@ class GoogleFetcher(CareerFetcher):
                 for page_number in range(2, page_count + 1)
             }
             for future in as_completed(futures):
+                if self.stop_requested():
+                    break
                 page_number, page_jobs = future.result()
                 if page_jobs:
                     pages[page_number] = page_jobs

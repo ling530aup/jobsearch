@@ -42,6 +42,8 @@ class WorkableFetcher(CareerFetcher):
 
         jobs = []
         for item in results if isinstance(results, list) else []:
+            if not isinstance(item, dict):
+                continue
             title = item.get("title")
             shortcode = item.get("shortcode")
             if not title or not shortcode:
@@ -61,6 +63,8 @@ class WorkableFetcher(CareerFetcher):
             if item.get("remote") and "Remote" not in location_names:
                 location_names.append("Remote")
             departments = item.get("department") or []
+            if not isinstance(departments, list):
+                departments = [departments]
             jobs.append(Job(
                 company=self.company_name,
                 title=title,

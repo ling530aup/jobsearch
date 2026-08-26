@@ -1,6 +1,5 @@
 """Salesforce public careers feed adapter."""
 
-import json
 from typing import List
 
 from .fetcher import CareerFetcher
@@ -29,12 +28,14 @@ class SalesforceFetcher(CareerFetcher):
         jobs = []
         seen_urls = set()
         for feed_url in self.FEED_URLS:
+            if self.stop_requested():
+                return jobs
             try:
                 response = self.client.get(feed_url)
                 if response.status_code != 200:
                     continue
                 payload = response.json()
-            except (Exception, ValueError):
+            except Exception:
                 continue
             records = payload.get("Report_Entry", []) if isinstance(payload, dict) else []
             if not isinstance(records, list):
@@ -47,6 +48,8 @@ class SalesforceFetcher(CareerFetcher):
         # Reuse GenericFetcher's bounded static pagination so a changed
         # Salesforce bundle does not turn the result into zero jobs.
         for page_url in self._catalogue_urls():
+            if self.stop_requested():
+                break
             generic = GenericFetcher(self.company_name, page_url, self.timeout)
             generic._client = self.client
             for job in generic._fetch_simple():
@@ -91,7 +94,12 @@ class SalesforceFetcher(CareerFetcher):
     def _location(record: dict) -> str:
         locations = record.get("Locations")
         if isinstance(locations, list):
-            values = [str(item).strip() for item in locations if str(item).strip()]
+            values = [
+                str(item).strip() for item in locations
+                if item is not None and str(item).strip()
+            ]
             if values:
                 return ", ".join(dict.fromkeys(values))
+        if isinstance(locations, str) and locations.strip():
+            return locations.strip()
         return str(record.get("Job_Requisition_Primary_Location") or "").strip()

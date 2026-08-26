@@ -26,6 +26,8 @@ class BambooHRFetcher(CareerFetcher):
 
         jobs = []
         for opening in openings if isinstance(openings, list) else []:
+            if not isinstance(opening, dict):
+                continue
             job_id = opening.get("id")
             title = opening.get("jobOpeningName") or opening.get("title")
             if not job_id or not title:

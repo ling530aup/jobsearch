@@ -35,7 +35,7 @@ class OracleFetcher(CareerFetcher):
         seen_ids = set()
         offset = 0
         total: Optional[int] = None
-        while offset < self.MAX_POSTINGS:
+        while offset < self.MAX_POSTINGS and not self.stop_requested():
             finder = (
                 f"findReqs;siteNumber={site_number},"
                 f"limit={self.PAGE_SIZE},offset={offset}"
@@ -55,6 +55,8 @@ class OracleFetcher(CareerFetcher):
                 data = response.json()
             except Exception:
                 break
+            if not isinstance(data, dict):
+                break
 
             search_items = data.get("items") or []
             if not search_items or not isinstance(search_items[0], dict):
@@ -73,6 +75,8 @@ class OracleFetcher(CareerFetcher):
 
             new_ids = 0
             for item in postings:
+                if not isinstance(item, dict):
+                    continue
                 job_id = str(item.get("Id") or item.get("RequisitionId") or "")
                 title = item.get("Title") or item.get("JobTitle")
                 if not job_id or not title or job_id in seen_ids:

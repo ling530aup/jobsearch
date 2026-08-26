@@ -22,7 +22,7 @@ class SmartRecruitersFetcher(CareerFetcher):
         seen_ids = set()
         offset = 0
 
-        while offset < self.MAX_POSTINGS:
+        while offset < self.MAX_POSTINGS and not self.stop_requested():
             try:
                 response = self.client.get(
                     api_url,
@@ -33,12 +33,16 @@ class SmartRecruitersFetcher(CareerFetcher):
                 data = response.json()
             except Exception:
                 break
+            if not isinstance(data, dict):
+                break
             postings = data.get("content", [])
             if not isinstance(postings, list) or not postings:
                 break
 
             new_ids = 0
             for item in postings:
+                if not isinstance(item, dict):
+                    continue
                 posting_id = item.get("id")
                 title = item.get("name")
                 if not posting_id or posting_id in seen_ids or not title:

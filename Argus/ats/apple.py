@@ -26,6 +26,8 @@ class AppleFetcher(CareerFetcher):
         seen_urls = set()
 
         def fetch_page(page_number: int) -> List[Job]:
+            if self.stop_requested():
+                return []
             try:
                 response = self.client.get(base_url, params={"page": page_number})
                 if response.status_code == 200:
@@ -39,6 +41,8 @@ class AppleFetcher(CareerFetcher):
             thread_name_prefix="apple-page",
         ) as executor:
             for batch_start in range(1, self.MAX_PAGES + 1, self.BATCH_SIZE):
+                if self.stop_requested():
+                    break
                 page_numbers = range(
                     batch_start,
                     min(self.MAX_PAGES + 1, batch_start + self.BATCH_SIZE),

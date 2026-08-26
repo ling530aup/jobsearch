@@ -1,7 +1,7 @@
 """Recruitee public careers API adapter."""
 
 from typing import List
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 from .fetcher import CareerFetcher
 from ..models import Job
@@ -25,11 +25,13 @@ class RecruiteeFetcher(CareerFetcher):
 
         jobs = []
         for offer in offers if isinstance(offers, list) else []:
+            if not isinstance(offer, dict):
+                continue
             title = offer.get("title")
             url = offer.get("careers_url")
             if not title or not url:
                 continue
-            location = offer.get("location") or ""
+            location = str(offer.get("location") or "")
             if offer.get("remote") and "remote" not in location.casefold():
                 location = f"{location}; Remote" if location else "Remote"
             elif offer.get("hybrid") and "hybrid" not in location.casefold():
@@ -37,7 +39,7 @@ class RecruiteeFetcher(CareerFetcher):
             jobs.append(Job(
                 company=self.company_name,
                 title=str(title),
-                url=str(url),
+                url=urljoin(api_url, str(url)),
                 location=str(location),
                 team=str(offer.get("department") or offer.get("category_code") or ""),
                 source="recruitee",

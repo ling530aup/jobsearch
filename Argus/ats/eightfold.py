@@ -52,7 +52,7 @@ class EightfoldFetcher(CareerFetcher):
             initial_data = self._parse_embedded_data(response.text)
         except Exception:
             return []
-        if not initial_data:
+        if not isinstance(initial_data, dict):
             return []
 
         if initial_data.get("configs") or initial_data.get("pcsDomain"):
@@ -68,7 +68,7 @@ class EightfoldFetcher(CareerFetcher):
         offset = 0
         total = None
 
-        while offset < self.MAX_POSITIONS:
+        while offset < self.MAX_POSITIONS and not self.stop_requested():
             try:
                 response = self.client.get(
                     api_url,
@@ -79,6 +79,8 @@ class EightfoldFetcher(CareerFetcher):
                 data = response.json()
             except Exception:
                 break
+            if not isinstance(data, dict):
+                break
 
             positions = data.get("positions", [])
             if not isinstance(positions, list) or not positions:
@@ -88,6 +90,8 @@ class EightfoldFetcher(CareerFetcher):
 
             new_ids = 0
             for position in positions:
+                if not isinstance(position, dict):
+                    continue
                 position_id = position.get("id")
                 if not position_id or position_id in seen_ids:
                     continue
@@ -124,6 +128,8 @@ class EightfoldFetcher(CareerFetcher):
         if not domain:
             return []
         configs = initial_data.get("configs") or {}
+        if not isinstance(configs, dict):
+            configs = {}
         pcs_domain = initial_data.get("pcsDomain") or configs.get("pcsDomain")
         if not pcs_domain:
             # pcsDomain can be nested in tenant configuration.
@@ -164,8 +170,13 @@ class EightfoldFetcher(CareerFetcher):
                 )
                 if response.status_code != 200:
                     return {}, []
-                payload = response.json().get("data") or {}
+                response_data = response.json()
             except Exception:
+                return {}, []
+            if not isinstance(response_data, dict):
+                return {}, []
+            payload = response_data.get("data") or {}
+            if not isinstance(payload, dict):
                 return {}, []
             positions = payload.get("positions") or []
             return payload, positions if isinstance(positions, list) else []
@@ -197,6 +208,8 @@ class EightfoldFetcher(CareerFetcher):
                 continue
 
             for position in positions:
+                if not isinstance(position, dict):
+                    continue
                 position_id = position.get("id")
                 title = position.get("name") or position.get("posting_name")
                 if not position_id or not title or position_id in seen_ids:

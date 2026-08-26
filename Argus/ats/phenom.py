@@ -101,9 +101,9 @@ class PhenomFetcher(CareerFetcher):
                 continue
             if not isinstance(records, list) or not records:
                 continue
-            if not isinstance(records[0], dict) or not records[0].get("jobId"):
-                continue
-            return self._jobs_from_records(records, page_url)
+            jobs = self._jobs_from_records(records, page_url)
+            if jobs:
+                return jobs
         return []
 
     def _jobs_from_records(self, records: list, page_url: str) -> List[Job]:

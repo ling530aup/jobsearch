@@ -44,8 +44,10 @@ class TikTokFetcher(CareerFetcher):
                     if "search/job/posts" in response.url:
                         try:
                             data = response.json()
-                            job_list = data.get("data", {}).get("job_post_list", [])
-                            all_jobs.extend(job_list)
+                            payload = data.get("data", {}) if isinstance(data, dict) else {}
+                            job_list = payload.get("job_post_list", [])
+                            if isinstance(job_list, list):
+                                all_jobs.extend(job_list)
                         except Exception:
                             pass
 
@@ -83,6 +85,8 @@ class TikTokFetcher(CareerFetcher):
                 # Convert results to Job objects
                 seen_ids = set()
                 for job_data in all_jobs:
+                    if not isinstance(job_data, dict):
+                        continue
                     job_id = job_data.get("id")
                     if job_id in seen_ids:
                         continue
@@ -110,7 +114,7 @@ class TikTokFetcher(CareerFetcher):
     def _extract_location(self, job_data: dict) -> str:
         """Extract location from city_info structure."""
         city_info = job_data.get("city_info", {})
-        if not city_info:
+        if not isinstance(city_info, dict) or not city_info:
             return ""
 
         parts = []
@@ -122,14 +126,14 @@ class TikTokFetcher(CareerFetcher):
 
         # State/Region
         parent = city_info.get("parent", {})
-        if parent:
+        if isinstance(parent, dict) and parent:
             state = parent.get("en_name") or parent.get("i18n_name", "")
             if state and state != city:  # Avoid duplicates like "Tokyo, Tokyo"
                 parts.append(state)
 
             # Country
             grandparent = parent.get("parent", {})
-            if grandparent:
+            if isinstance(grandparent, dict) and grandparent:
                 country = grandparent.get("en_name") or grandparent.get("i18n_name", "")
                 if country and country != "United States of America":
                     parts.append(country)

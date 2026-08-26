@@ -12,6 +12,7 @@ from .browser_utils import (
     install_browser_page_handlers,
 )
 from .fetcher import CareerFetcher
+from .html_job_links import iter_html_anchor_links
 from ..models import Job
 
 
@@ -142,12 +143,8 @@ class SuccessFactorsFetcher(CareerFetcher):
     @staticmethod
     def _find_search_url(page_html: str, base_url: str) -> str:
         """Find the employer's public Search Jobs link from a SAP landing page."""
-        for href, label in re.findall(
-            r'''<a[^>]+href=["']([^"']+)["'][^>]*>(.*?)</a>''',
-            page_html,
-            re.IGNORECASE | re.DOTALL,
-        ):
-            text = " ".join(re.sub(r"<[^>]+>", "", label).split()).casefold()
+        for href, text, _attributes in iter_html_anchor_links(page_html):
+            text = text.casefold()
             if (
                 "search" in text and "job" in text
                 and re.search(r"/go/search-jobs/", href, re.IGNORECASE)
@@ -156,6 +153,8 @@ class SuccessFactorsFetcher(CareerFetcher):
         return ""
 
     def _fetch_html_page(self, page_url: str) -> List[Job]:
+        if self.stop_requested():
+            return []
         try:
             response = self.client.get(page_url)
             if response.status_code == 200:
@@ -176,14 +175,13 @@ class SuccessFactorsFetcher(CareerFetcher):
             return []
         page_size = int(total_match.group(1))
         total = int(total_match.group(2).replace(",", ""))
-        page_two_match = re.search(
-            r'''href=["']([^"']+)["'][^>]*title=["']Page\s+2["']''',
-            page_html,
-            re.IGNORECASE,
-        )
-        if page_size <= 0 or total <= page_size or not page_two_match:
+        page_two_href = next((
+            href for href, _text, attributes in iter_html_anchor_links(page_html)
+            if re.search(r'''\btitle\s*=\s*["']Page\s+2["']''', attributes, re.I)
+        ), "")
+        if page_size <= 0 or total <= page_size or not page_two_href:
             return []
-        page_two_url = urljoin(current_url, html.unescape(page_two_match.group(1)))
+        page_two_url = urljoin(current_url, page_two_href)
         parsed = urlparse(page_two_url)
         offset_match = re.search(r"/(\d+)(?:/)?$", parsed.path)
         if not offset_match or int(offset_match.group(1)) != page_size:
@@ -202,7 +200,7 @@ class SuccessFactorsFetcher(CareerFetcher):
         """Build the standard external SuccessFactors job-search page URL."""
         parsed = urlparse(entry_url)
         query = parse_qs(parsed.query)
-        company = query.get("company", [""])[0]
+        company = (query.get("company") or query.get("career_company") or [""])[0]
         if not company:
             return entry_url
 
@@ -286,10 +284,8 @@ class SuccessFactorsFetcher(CareerFetcher):
         """Parse SuccessFactors job-detail links from a result page."""
         jobs = []
         seen_urls = set()
-        link_pattern = r'''<a[^>]+href=["']([^"']+)["'][^>]*>(.*?)</a>'''
-
-        for href, link_text in re.findall(link_pattern, page_html, re.DOTALL | re.I):
-            url = urljoin(base_url, html.unescape(href))
+        for href, title, _attributes in iter_html_anchor_links(page_html):
+            url = urljoin(base_url, href)
             if not re.search(
                 r"(?:jobreqid|jobid|job_req_id|jobpipeline)|/job/[^/]+/\d+/?$",
                 url,
@@ -297,8 +293,6 @@ class SuccessFactorsFetcher(CareerFetcher):
             ):
                 continue
 
-            title = re.sub(r"<[^>]+>", "", html.unescape(link_text))
-            title = " ".join(title.split())
             if len(title) < 3:
                 continue
 

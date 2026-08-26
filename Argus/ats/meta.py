@@ -112,18 +112,20 @@ class MetaFetcher(CareerFetcher):
                 # Convert results to Job objects
                 seen_ids = set()
                 for job_data in all_jobs:
+                    if not isinstance(job_data, dict):
+                        continue
                     job_id = job_data.get("id")
                     if job_id in seen_ids:
                         continue
                     seen_ids.add(job_id)
 
                     title = job_data.get("title", "")
-                    locations = job_data.get("locations", [])
+                    locations = self._text_values(job_data.get("locations", []))
                     location = ", ".join(locations[:3]) if locations else ""
                     if len(locations) > 3:
                         location += f" +{len(locations) - 3} more"
 
-                    teams = job_data.get("teams", [])
+                    teams = self._text_values(job_data.get("teams", []))
                     team = ", ".join(teams) if teams else ""
 
                     if job_id and title:
@@ -140,6 +142,15 @@ class MetaFetcher(CareerFetcher):
             print(f"Error fetching Meta jobs: {e}")
 
         return jobs
+
+    @staticmethod
+    def _text_values(value) -> List[str]:
+        """Normalize changing GraphQL string-or-array text fields."""
+        if isinstance(value, str):
+            return [value] if value.strip() else []
+        if not isinstance(value, list):
+            return []
+        return [str(item).strip() for item in value if item is not None and str(item).strip()]
 
     @staticmethod
     def _extract_job_records(data) -> List[dict]:

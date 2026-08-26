@@ -1,7 +1,7 @@
 """Personio public XML job-feed adapter."""
 
 from typing import List
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 from xml.etree import ElementTree
 
 from .fetcher import CareerFetcher
@@ -25,15 +25,19 @@ class PersonioFetcher(CareerFetcher):
             return []
 
         jobs = []
-        for position in root.findall(".//position"):
+        seen_ids = set()
+        # Some Personio tenants declare a default XML namespace; wildcard
+        # lookup supports both their namespaced and legacy feeds.
+        for position in root.findall(".//{*}position"):
             job_id = self._text(position, "id")
             title = self._text(position, "name")
-            if not job_id or not title:
+            if not job_id or not title or job_id in seen_ids:
                 continue
+            seen_ids.add(job_id)
             jobs.append(Job(
                 company=self.company_name,
                 title=title,
-                url=f"{origin}/job/{job_id}?language=en",
+                url=f"{origin}/job/{quote(job_id, safe='')}?language=en",
                 location=self._text(position, "office"),
                 team=self._text(position, "department") or self._text(position, "recruitingCategory"),
                 source="personio",
@@ -42,5 +46,7 @@ class PersonioFetcher(CareerFetcher):
 
     @staticmethod
     def _text(element, name: str) -> str:
-        child = element.find(name)
-        return (child.text or "").strip() if child is not None else ""
+        for child in element:
+            if str(child.tag).rsplit("}", 1)[-1] == name:
+                return (child.text or "").strip()
+        return ""
