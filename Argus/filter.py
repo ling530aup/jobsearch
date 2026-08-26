@@ -2,9 +2,19 @@
 
 from difflib import SequenceMatcher
 import re
-from typing import List, Set, Tuple
+from typing import Callable, List, Set, Tuple
 
 from .location import CountryLocationMatcher, normalize_location
+
+
+def _filter_matching_jobs(jobs: List, predicate: Callable) -> List:
+    """Return jobs accepted by a filter-specific predicate.
+
+    Both title and location filters must preserve input order because callers
+    use it for deterministic result files.  Keeping the shared iteration here
+    prevents the two filters from drifting on that contract.
+    """
+    return [job for job in jobs if predicate(job)]
 
 
 class JobFilter:
@@ -123,12 +133,10 @@ class JobFilter:
         Returns:
             List of matching Job objects.
         """
-        matching = []
-        for job in jobs:
-            is_match, score = self.matches(job.title)
-            if is_match:
-                matching.append(job)
-        return matching
+        return _filter_matching_jobs(
+            jobs,
+            lambda job: self.matches(job.title)[0],
+        )
 
 
 class LocationFilter:
@@ -136,10 +144,13 @@ class LocationFilter:
 
     def __init__(self, locations: List[str], allow_remote: bool = True):
         """Initialize a location filter from profile values only."""
-        self.locations = [normalize_location(loc) for loc in locations if normalize_location(loc)]
         self.allow_remote = allow_remote
+        # CountryLocationMatcher is the single owner of profile-location
+        # normalization so country aliases and explicit locations see the
+        # exact same configured values.
+        self.country_matcher = CountryLocationMatcher(locations)
+        self.locations = self.country_matcher.locations
         self._location_patterns = set(self.locations)
-        self.country_matcher = CountryLocationMatcher(self.locations)
         self._country_patterns = {
             pattern
             for pattern in self._location_patterns
@@ -216,4 +227,7 @@ class LocationFilter:
         Returns:
             List of matching Job objects.
         """
-        return [job for job in jobs if self.matches(job.location or "")]
+        return _filter_matching_jobs(
+            jobs,
+            lambda job: self.matches(job.location or ""),
+        )

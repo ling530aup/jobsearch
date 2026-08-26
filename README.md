@@ -447,8 +447,10 @@ Argus/
 │           └── titles.yaml
 ├── Argus/                      # Main package
 │   ├── orchestrator.py         # Main orchestration logic
+│   ├── orchestrator_profile.py # Reusable profile loading and validation
     ├── filter.py               # Job title filtering and filter composition
     ├── location.py             # Country/city-aware location matching
+    ├── mysql_store.py          # Best-effort MySQL persistence and dashboard queries
 │   ├── store.py                # Job persistence
 │   ├── registry.py             # Company registry management
 │   ├── models.py               # Data models
@@ -462,6 +464,7 @@ Argus/
 │       ├── tiktok.py           # TikTok/ByteDance
 │       ├── uber.py             # Uber Careers
 │       ├── generic.py          # Playwright-based fallback
+│       ├── fetcher_registry.py # ATS name-to-fetcher registry
 │       ├── generic_navigation.py # Reusable, safe static-pagination URL policy
 │       ├── generic_job_text.py  # Shared generic job-text and URL parsing rules
 │       └── detector.py         # ATS auto-detection

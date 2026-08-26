@@ -380,6 +380,7 @@ class MySQLStore:
             connection.close()
 
     def latest_run_id(self) -> Optional[int]:
+        """Return the newest run that saved jobs, for the dashboard's latest scope."""
         if not self._ensure_database():
             return None
         connection = self._connect(self.schema)
@@ -423,6 +424,7 @@ class MySQLStore:
         return [row[0] for row in cursor.fetchall() if row[0] is not None]
 
     def list_runs(self, limit: int = 30) -> list[dict]:
+        """Return bounded crawl-run history in newest-first display order."""
         if not self._ensure_database():
             raise RuntimeError("MySQL is unavailable")
         connection = self._connect(self.schema)
@@ -438,6 +440,7 @@ class MySQLStore:
             connection.close()
 
     def get_run(self, run_id: int) -> Optional[dict]:
+        """Return one crawl-run record for dashboard detail requests."""
         if not self._ensure_database():
             raise RuntimeError("MySQL is unavailable")
         connection = self._connect(self.schema)
@@ -453,6 +456,7 @@ class MySQLStore:
             connection.close()
 
     def update_applied(self, job_id: int, applied: bool) -> Optional[dict]:
+        """Update only the dashboard-owned applied flag for a persisted job."""
         if not self._ensure_database():
             raise RuntimeError("MySQL is unavailable")
         connection = self._connect(self.schema)

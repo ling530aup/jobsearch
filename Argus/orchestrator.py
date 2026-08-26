@@ -12,30 +12,11 @@ from .models import Company, Job
 from .registry import CompanyRegistry
 from .filter import JobFilter, LocationFilter
 from .store import JobStore
+from .orchestrator_profile import CrawlProfileLoader
+from .ats.fetcher_registry import ATSFetcherRegistry
 from .ats import (
     ATSDetector,
-    GreenhouseFetcher,
-    LeverFetcher,
-    AshbyFetcher,
-    WorkdayFetcher,
-    EightfoldFetcher,
-    SuccessFactorsFetcher,
-    WorkableFetcher,
-    SmartRecruitersFetcher,
-    OracleFetcher,
-    RecruiteeFetcher,
-    PersonioFetcher,
-    BambooHRFetcher,
-    TalentBrewFetcher,
-    AppleFetcher,
     GenericFetcher,
-    UberFetcher,
-    AmazonFetcher,
-    MetaFetcher,
-    GoogleFetcher,
-    TikTokFetcher,
-    SalesforceFetcher,
-    PhenomFetcher,
 )
 
 logger = logging.getLogger(__name__)
@@ -147,28 +128,14 @@ class Orchestrator:
         return companies
 
     def _load_filters(self) -> tuple:
-        """Load all filter values from the selected profile YAML file."""
-        path = Path(self.titles_file)
-
-        if not path.exists():
-            print(f"Titles file not found: {self.titles_file}")
-            return [], [], [], 4
-
-        with open(path, "r") as f:
-            data = yaml.safe_load(f)
-
-        # Keep matching data-driven: filter.py receives the profile values as-is
-        # instead of applying a separate built-in list of roles or locations.
-        data = data or {}
-        titles = data.get("titles", []) or []
-        locations = data.get("locations", []) or []
-        exclude_levels = data.get("exclude_levels", []) or []
-        try:
-            max_workers = max(1, int(data.get("max_workers", 4)))
-        except (TypeError, ValueError):
-            logger.warning("Invalid max_workers in %s; using 4", self.titles_file)
-            max_workers = 4
-        return titles, locations, exclude_levels, max_workers
+        """Compatibility facade for the reusable profile configuration loader."""
+        profile = CrawlProfileLoader(self.titles_file).load()
+        return (
+            profile.titles,
+            profile.locations,
+            profile.exclude_levels,
+            profile.max_workers,
+        )
 
     def _create_location_filter(self) -> Optional[LocationFilter]:
         """Create location filter from config."""
@@ -246,37 +213,15 @@ class Orchestrator:
         company.ats_type = ats_type
         company.career_url = effective_url
 
-        fetcher_class = self._fetcher_classes().get(ats_type, GenericFetcher)
+        fetcher_class = ATSFetcherRegistry.resolve(ats_type)
         fetcher = fetcher_class(company.name, effective_url, self.timeout)
         fetcher.set_stop_event(self._stop_event)
         return fetcher
 
     @staticmethod
     def _fetcher_classes() -> dict:
-        """Map detected ATS names to their complete-catalogue adapters."""
-        return {
-            "greenhouse": GreenhouseFetcher,
-            "lever": LeverFetcher,
-            "ashby": AshbyFetcher,
-            "workday": WorkdayFetcher,
-            "eightfold": EightfoldFetcher,
-            "successfactors": SuccessFactorsFetcher,
-            "workable": WorkableFetcher,
-            "smartrecruiters": SmartRecruitersFetcher,
-            "oracle": OracleFetcher,
-            "recruitee": RecruiteeFetcher,
-            "personio": PersonioFetcher,
-            "bamboohr": BambooHRFetcher,
-            "talentbrew": TalentBrewFetcher,
-            "apple": AppleFetcher,
-            "uber": UberFetcher,
-            "amazon": AmazonFetcher,
-            "meta": MetaFetcher,
-            "google": GoogleFetcher,
-            "tiktok": TikTokFetcher,
-            "salesforce": SalesforceFetcher,
-            "phenom": PhenomFetcher,
-        }
+        """Compatibility facade for the reusable ATS fetcher registry."""
+        return ATSFetcherRegistry.classes()
 
     def crawl_company(self, company: Company) -> List[Job]:
         """Crawl jobs from a single company.
