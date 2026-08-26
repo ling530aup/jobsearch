@@ -18,25 +18,22 @@ from .browser_utils import (
     scroll_page_to_bottom,
 )
 from .fetcher import CareerFetcher
+from .generic_navigation import StaticPageUrlResolver
+from .generic_job_text import GenericJobText
 from ..models import Job
 
 
 class GenericFetcher(CareerFetcher):
     """Generic fetcher using Playwright for JavaScript-rendered pages."""
 
-    # Keywords that indicate job-related links
-    JOB_KEYWORDS = [
-        "job", "career", "position", "role", "opening",
-        "opportunity", "apply", "hiring", "vacancy"
-    ]
-
-    # Patterns to exclude
-    EXCLUDE_PATTERNS = [
+    # Exclude document, navigation, and action links before applying the
+    # deliberately broad generic job-detail URL recognizer below.
+    EXCLUDE_PATTERNS = (
         r"/blog/", r"/news/", r"/about/", r"/contact/",
         r"/privacy", r"/terms", r"/legal/", r"/login",
         r"/signin", r"/signup", r"^/go/", r"\.pdf$", r"\.png$",
         r"\.jpg$", r"javascript:", r"mailto:", r"tel:"
-    ]
+    )
     # Some large employers expose thousands of roles as server-rendered pages.
     # Keep the ceiling finite to avoid an accidental pagination loop, while
     # allowing 15-role pages such as Citi's complete catalogue to finish.
@@ -63,12 +60,16 @@ class GenericFetcher(CareerFetcher):
 
     def __init__(self, company_name: str, career_url: str, timeout: float = 30.0):
         super().__init__(company_name, career_url, timeout)
-        self._playwright = None
-        self._browser = None
+        # Static completion is used to decide whether the browser fallback is
+        # necessary; a single server-rendered page may still hide later jobs.
         self._static_pages_fetched = 0
+        # Do not keep retrying a known WAF interstitial through another path.
         self._blocked_by_access_challenge = False
+        # A static landing page can expose a more useful search endpoint.
         self._browser_entry_url = career_url
+        # This deadline bounds all browser retries and navigation alike.
         self._browser_deadline = None
+        # The orchestrator consumes these fields to rerun a dedicated adapter.
         self.discovered_ats_type = ""
         self.discovered_ats_url = ""
 
@@ -213,12 +214,12 @@ class GenericFetcher(CareerFetcher):
                 break
 
             next_page_url = self._find_next_page_url(response.text, str(response.url))
-            preferred_page_url = self._maximize_static_page_size_url(
+            preferred_page_url = StaticPageUrlResolver.maximize_page_size_url(
                 response.text,
                 str(response.url),
             )
             if not preferred_page_url:
-                preferred_page_url = self._avature_page_size_url(
+                preferred_page_url = StaticPageUrlResolver.avature_page_size_url(
                     response.text,
                     str(response.url),
                 )
@@ -230,9 +231,11 @@ class GenericFetcher(CareerFetcher):
 
             page_url = next_page_url
             if not page_url:
-                page_url = self._next_offset_url(str(response.url), len(page_jobs))
+                page_url = StaticPageUrlResolver.next_offset_url(
+                    str(response.url), len(page_jobs),
+                )
             if not page_url:
-                page_url = self._next_total_aware_page_url(
+                page_url = StaticPageUrlResolver.next_total_aware_page_url(
                     response.text,
                     str(response.url),
                     len(page_jobs),
@@ -259,27 +262,10 @@ class GenericFetcher(CareerFetcher):
         status_code: int,
         seen_pages: set,
     ) -> str:
-        """Try one conventional public careers host after a blocked www host.
-
-        Large employers commonly keep the marketing site on ``www`` and the
-        public ATS on ``careers``.  This is deliberately limited to a single
-        same-domain request after a definitive access denial; it is not a URL
-        guess loop and never changes configured company metadata.
-        """
-        if status_code not in {403, 451}:
-            return ""
-        parsed = urlparse(page_url)
-        host = parsed.netloc.casefold()
-        if not host.startswith("www."):
-            return ""
-        careers_host = f"careers.{host[4:]}"
-        alternate_url = urlunparse(parsed._replace(
-            netloc=careers_host,
-            path="/",
-            query="",
-            fragment="",
-        ))
-        return "" if alternate_url in seen_pages else alternate_url
+        """Backward-compatible facade for the reusable URL policy."""
+        return StaticPageUrlResolver.alternate_careers_host_url(
+            page_url, status_code, seen_pages,
+        )
 
     def _fetch_static_pages(
         self,
@@ -489,31 +475,8 @@ class GenericFetcher(CareerFetcher):
 
     @staticmethod
     def _avature_page_size_url(page_html: str, current_url: str) -> str:
-        """Use Avature's documented server-side result window when present.
-
-        Avature search pages often link only to the 10-row default even when
-        the same public endpoint accepts ``jobRecordsPerPage=100``.  The
-        vendor metadata plus the existing pagination parameter make this a
-        narrow platform rule, rather than guessing a page size for arbitrary
-        sites.
-        """
-        if not re.search(r'<meta\b[^>]*\bavature\.', page_html, re.IGNORECASE):
-            return ""
-        parsed = urlparse(current_url)
-        query = dict(parse_qsl(parsed.query, keep_blank_values=True))
-        size_key = next(
-            (key for key in query if key.casefold() == "jobrecordsperpage"),
-            "",
-        )
-        if not size_key or not str(query[size_key]).isdigit():
-            return ""
-        if not 0 < int(query[size_key]) < 100:
-            return ""
-        query[size_key] = "100"
-        for key in list(query):
-            if key.casefold() == "joboffset":
-                query[key] = "0"
-        return urlunparse(parsed._replace(query=urlencode(query, doseq=True)))
+        """Backward-compatible facade for the reusable URL policy."""
+        return StaticPageUrlResolver.avature_page_size_url(page_html, current_url)
 
     @staticmethod
     def _next_total_aware_page_url(
@@ -522,112 +485,15 @@ class GenericFetcher(CareerFetcher):
         page_job_count: int,
         total_job_count: int,
     ) -> str:
-        """Advance simple ``?page=N`` boards whose pager is client-rendered.
-
-        Public boards often expose a reliable result total in their HTML but
-        make the numbered controls buttons instead of links.  Use that total
-        only when the document also signals pagination; this avoids guessing
-        query parameters for an ordinary careers landing page.
-        """
-        if page_job_count <= 0 or total_job_count <= 0:
-            return ""
-        totals = re.findall(
-            r'''(?:showing|results?)\s+\d[\d,]*\s*(?:to|[-–])\s*\d[\d,]*\s+of\s+([\d,]+)''',
-            page_html,
-            re.IGNORECASE,
+        """Backward-compatible facade for the reusable URL policy."""
+        return StaticPageUrlResolver.next_total_aware_page_url(
+            page_html, current_url, page_job_count, total_job_count,
         )
-        totals.extend(re.findall(
-            r'''\b([\d,]+)\s+(?:matching\s+)?results\b''',
-            page_html,
-            re.IGNORECASE,
-        ))
-        # ``[\d,]+`` intentionally accepts formatted totals such as
-        # ``1,814``.  On malformed or partially rendered pages it can also
-        # match punctuation-only text (for example ``,``), which must not
-        # abort the whole company crawl.
-        numeric_totals = (
-            value.replace(",", "")
-            for value in totals
-        )
-        total = max(
-            (int(value) for value in numeric_totals if value.isdigit()),
-            default=0,
-        )
-        if total <= total_job_count:
-            return ""
-        if not re.search(
-            r'''(?:pagination|pager|page\s*\d+|go\s+to\s+page|results\s+per\s+page)''',
-            page_html,
-            re.IGNORECASE,
-        ):
-            return ""
-
-        parsed = urlparse(current_url)
-        query = dict(parse_qsl(parsed.query, keep_blank_values=True))
-        page_key = next(
-            (
-                key for key in query
-                if key.casefold() in {"page", "p", "pg", "pagenumber", "page_number"}
-            ),
-            "page",
-        )
-        raw_current = query.get(page_key, "1")
-        if not str(raw_current).isdigit():
-            return ""
-        query[page_key] = str(int(raw_current) + 1)
-        return urlunparse(parsed._replace(query=urlencode(query, doseq=True)))
 
     @staticmethod
     def _next_offset_url(current_url: str, result_count: int) -> str:
-        """Advance common offset pagination when the page has no Next anchor."""
-        parsed = urlparse(current_url)
-        pairs = parse_qsl(parsed.query, keep_blank_values=True)
-        query = dict(pairs)
-        folded = {key.casefold(): key for key, _ in pairs}
-        offset_name = next(
-            (
-                folded[key]
-                for key in (
-                    "start", "offset", "from", "joboffset", "folderoffset",
-                )
-                if key in folded
-            ),
-            "",
-        )
-        size_name = next(
-            (
-                folded[key]
-                for key in (
-                    "rows", "limit", "pagesize", "page_size", "size",
-                    "jobrecordsperpage", "folderrecordsperpage",
-                )
-                if key in folded
-            ),
-            "",
-        )
-        if not offset_name or not size_name:
-            return ""
-        if not str(query[offset_name]).isdigit() or not str(query[size_name]).isdigit():
-            return ""
-        page_size = int(query[size_name])
-        offset = int(query[offset_name])
-        rows_is_end_index = (
-            size_name.casefold() == "rows"
-            and any(key.casefold() in {"search", "ref"} for key in query)
-            and page_size > offset
-        )
-        if rows_is_end_index:
-            window_size = page_size - offset
-            if window_size <= 0 or result_count < window_size:
-                return ""
-            query[offset_name] = str(page_size)
-            query[size_name] = str(page_size + window_size)
-            return urlunparse(parsed._replace(query=urlencode(query, doseq=True)))
-
-        if page_size <= 0 or result_count < page_size:
-            return ""
-        query[offset_name] = str(offset + page_size)
-        return urlunparse(parsed._replace(query=urlencode(query, doseq=True)))
+        """Backward-compatible facade for the reusable URL policy."""
+        return StaticPageUrlResolver.next_offset_url(current_url, result_count)
 
     @staticmethod
     def _find_search_page_url(page_html: str, current_url: str) -> str:
@@ -638,11 +504,6 @@ class GenericFetcher(CareerFetcher):
             page_html,
             re.DOTALL | re.IGNORECASE,
         ):
-            attribute = {
-                "a": "href",
-                "form": "action",
-                "button": "data-href",
-            }[tag.casefold()]
             url_match = re.search(
                 r'''(?:href|action|data-href|data-url|data-link-url|data-target)\s*=\s*["']([^"']+)["']''',
                 attributes,
@@ -826,18 +687,8 @@ class GenericFetcher(CareerFetcher):
 
     @staticmethod
     def _merge_query_params(current_url: str, next_url: str) -> str:
-        """Keep search filters when a pagination link only supplies a page."""
-        current = urlparse(current_url)
-        target = urlparse(next_url)
-        # Some server-rendered boards (notably the current Uber board) serve
-        # ``/jobs/`` but emit pagination links as ``/jobs?page=2``.  The
-        # slashless variant can be challenged or routed differently even
-        # though it represents the same catalogue.
-        if current.path.endswith("/") and target.path.rstrip("/") == current.path.rstrip("/"):
-            target = target._replace(path=current.path)
-        query = dict(parse_qsl(current.query, keep_blank_values=True))
-        query.update(parse_qsl(target.query, keep_blank_values=True))
-        return urlunparse(target._replace(query=urlencode(query, doseq=True)))
+        """Backward-compatible facade for the reusable URL policy."""
+        return StaticPageUrlResolver.merge_query_params(current_url, next_url)
 
     def _fetch_with_playwright(self) -> List[Job]:
         """Fetch using Playwright for JavaScript-rendered content."""
@@ -1309,12 +1160,7 @@ class GenericFetcher(CareerFetcher):
 
     @staticmethod
     def _looks_like_job_url(url: str) -> bool:
-        parsed = urlparse(url)
-        searchable = f"{parsed.path}?{parsed.query}".casefold()
-        return bool(re.search(
-            r"(?:^|[/_?&=-])(?:jobs?|positions?|requisitions?|vacancies|openings)(?:[/_?&=-]|$)",
-            searchable,
-        ))
+        return GenericJobText.looks_like_job_url(url)
 
     def _click_next_page(self, page) -> bool:
         """Click an enabled Next control and wait for rendered content."""
@@ -1993,34 +1839,8 @@ class GenericFetcher(CareerFetcher):
 
     @staticmethod
     def _json_ld_location(value) -> str:
-        locations = value if isinstance(value, list) else [value]
-        names = []
-        for location in locations:
-            if not isinstance(location, dict):
-                continue
-            address = location.get("address") or {}
-            if not isinstance(address, dict):
-                address = {}
-            name = ", ".join(
-                str(part)
-                for part in (
-                    address.get("addressLocality"),
-                    address.get("addressRegion"),
-                    address.get("addressCountry"),
-                )
-                if part
-            ) or str(location.get("name") or "")
-            if name and name not in names:
-                names.append(name)
-        return "; ".join(names)
+        return GenericJobText.json_ld_location(value)
 
     def _clean_title(self, text: str) -> str:
-        """Clean up extracted job title."""
-        # Remove extra whitespace
-        text = " ".join(unescape(text).split())
-
-        # Remove common suffixes
-        for suffix in [" - Apply", " - View", " - Learn More", "Apply Now", "View Job"]:
-            text = text.replace(suffix, "")
-
-        return text.strip()
+        """Backward-compatible facade for reusable title normalization."""
+        return GenericJobText.clean_title(text)

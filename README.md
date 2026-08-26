@@ -462,6 +462,8 @@ Argus/
 │       ├── tiktok.py           # TikTok/ByteDance
 │       ├── uber.py             # Uber Careers
 │       ├── generic.py          # Playwright-based fallback
+│       ├── generic_navigation.py # Reusable, safe static-pagination URL policy
+│       ├── generic_job_text.py  # Shared generic job-text and URL parsing rules
 │       └── detector.py         # ATS auto-detection
 ├── job_results/                # Output directory
 │   ├── default/                # Results for default profile
