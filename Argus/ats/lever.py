@@ -2,10 +2,11 @@
 
 import html
 import re
-from typing import List
-from urllib.parse import urlparse
+from typing import List, Optional
+from urllib.parse import urljoin, urlparse
 
 from .fetcher import CareerFetcher
+from .html_job_links import iter_html_anchor_links
 from ..models import Job
 
 
@@ -95,37 +96,48 @@ class LeverFetcher(CareerFetcher):
 
         return jobs
 
-    def _parse_job(self, job_data: dict) -> Job:
+    def _parse_job(self, job_data: dict) -> Optional[Job]:
         """Parse job data from API response."""
+        if not isinstance(job_data, dict):
+            return None
         categories = job_data.get("categories", {})
+        if not isinstance(categories, dict):
+            categories = {}
+        job_url = job_data.get("hostedUrl", "")
+        if not job_url:
+            return None
 
         return Job(
             company=self.company_name,
             title=job_data.get("text", "Unknown"),
-            url=job_data.get("hostedUrl", ""),
+            url=job_url,
             location=categories.get("location", ""),
             team=categories.get("team", ""),
             source="lever",
         )
 
-    def _parse_html_jobs(self, html: str) -> List[Job]:
-        """Parse jobs from HTML content."""
+    def _parse_html_jobs(self, page_html: str) -> List[Job]:
+        """Parse posting links from a Lever board or white-label fallback."""
         jobs = []
-
-        # Pattern for Lever job postings
-        # Looking for posting divs with links
-        posting_pattern = r'<a[^>]+class="[^"]*posting-title[^"]*"[^>]+href="([^"]+)"[^>]*>.*?<h5[^>]*>([^<]+)</h5>'
-        matches = re.findall(posting_pattern, html, re.DOTALL | re.IGNORECASE)
-
-        if not matches:
-            # Fallback pattern
-            pattern = r'href="(https://jobs\.lever\.co/[^/]+/[^"]+)"[^>]*>([^<]+)</a>'
-            matches = re.findall(pattern, html, re.IGNORECASE)
-
-        for url, title in matches:
+        seen_urls = set()
+        board_url = f"https://jobs.lever.co/{self.company_slug}/"
+        for href, title, attributes in iter_html_anchor_links(page_html):
+            url = urljoin(board_url, href)
+            parsed = urlparse(url)
+            parts = [part for part in parsed.path.split("/") if part]
+            is_board_posting = (
+                parsed.netloc.casefold() == "jobs.lever.co"
+                and len(parts) >= 2
+                and parts[0] == self.company_slug
+            )
+            if "posting-title" not in attributes.casefold() and not is_board_posting:
+                continue
+            if url in seen_urls:
+                continue
+            seen_urls.add(url)
             jobs.append(Job(
                 company=self.company_name,
-                title=title.strip(),
+                title=title,
                 url=url,
                 source="lever",
             ))

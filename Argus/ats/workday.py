@@ -3,7 +3,7 @@
 import re
 import json
 from typing import List, Optional
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urljoin, urlparse, parse_qs
 
 from .fetcher import CareerFetcher
 from ..models import Job
@@ -92,6 +92,8 @@ class WorkdayFetcher(CareerFetcher):
                 data = response.json()
             except ValueError:
                 break
+            if not isinstance(data, dict):
+                break
 
             job_postings = data.get("jobPostings", [])
             if not isinstance(job_postings, list) or not job_postings:
@@ -99,6 +101,8 @@ class WorkdayFetcher(CareerFetcher):
 
             new_paths = 0
             for job_data in job_postings:
+                if not isinstance(job_data, dict):
+                    continue
                 external_path = job_data.get("externalPath", "")
                 if not external_path or external_path in seen_paths:
                     continue
@@ -145,7 +149,11 @@ class WorkdayFetcher(CareerFetcher):
         jobs = []
 
         job_postings = data.get("jobPostings", [])
+        if not isinstance(job_postings, list):
+            return jobs
         for job_data in job_postings:
+            if not isinstance(job_data, dict):
+                continue
             title = job_data.get("title", "")
             external_path = job_data.get("externalPath", "")
 
@@ -249,8 +257,7 @@ class WorkdayFetcher(CareerFetcher):
                     if url not in seen and len(title.strip()) > 3:
                         seen.add(url)
                         # Make URL absolute if needed
-                        if not url.startswith("http"):
-                            url = f"https://{self.workday_host}{url}"
+                        url = urljoin(self.career_url, url)
                         jobs.append(Job(
                             company=self.company_name,
                             title=title.strip(),

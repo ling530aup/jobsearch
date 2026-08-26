@@ -9,6 +9,7 @@ Argus/                          # Crawler orchestration, domain models, filters,
   ats/fetcher.py                # Shared fetcher lifecycle abstraction
   ats/http_client.py            # HTTP retry policy and host-scoped TLS fallback
   ats/browser_utils.py          # Shared Playwright navigation and overlay helpers
+  ats/html_job_links.py         # Reusable, order-independent HTML anchor parsing for ATS fallbacks
   ats/detector.py               # Stateful ATS detection and board resolution
   ats/greenhouse.py             # Greenhouse fetching and Greenhouse-specific board validation
   ats/detector_patterns.py      # Reusable ATS URL and HTML recognition rules

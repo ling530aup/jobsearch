@@ -3,9 +3,10 @@
 import html
 import re
 from typing import List
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 from .fetcher import CareerFetcher
+from .html_job_links import iter_html_anchor_links
 from ..models import Job
 
 
@@ -84,7 +85,12 @@ class AshbyFetcher(CareerFetcher):
             )
             if response.status_code == 200:
                 data = response.json()
-                jobs = self._parse_graphql_response(data)
+                # GraphQL commonly reports board access/validation failures
+                # with HTTP 200. Those responses are not a valid empty board.
+                if isinstance(data, dict) and not data.get("errors"):
+                    jobs = self._parse_graphql_response(data)
+                else:
+                    jobs = self._fetch_from_html()
             else:
                 # Try fetching from HTML page
                 jobs = self._fetch_from_html()
@@ -100,14 +106,25 @@ class AshbyFetcher(CareerFetcher):
 
         try:
             job_board = data.get("data", {}).get("jobBoard", {})
+            if not isinstance(job_board, dict):
+                return jobs
             teams = job_board.get("teams", [])
             job_postings = job_board.get("jobPostings", [])
+            if not isinstance(teams, list) or not isinstance(job_postings, list):
+                return jobs
 
             # Build team ID to name mapping
-            team_map = {team.get("id", ""): team.get("name", "") for team in teams}
+            team_map = {
+                team.get("id", ""): team.get("name", "")
+                for team in teams if isinstance(team, dict)
+            }
 
             for job_data in job_postings:
+                if not isinstance(job_data, dict):
+                    continue
                 job_id = job_data.get("id", "")
+                if not job_id:
+                    continue
                 team_id = job_data.get("teamId", "")
                 team_name = team_map.get(team_id, "")
 
@@ -139,25 +156,25 @@ class AshbyFetcher(CareerFetcher):
 
         return jobs
 
-    def _parse_html_jobs(self, html: str) -> List[Job]:
+    def _parse_html_jobs(self, page_html: str) -> List[Job]:
         """Parse jobs from HTML content."""
         jobs = []
-
-        # Pattern for Ashby job postings
-        pattern = r'href="(/[^/]+/[a-f0-9-]+)"[^>]*>.*?<[^>]+>([^<]+)</[^>]+>'
-        matches = re.findall(pattern, html, re.DOTALL | re.IGNORECASE)
-
         seen_urls = set()
-        for path, title in matches:
-            if path.startswith(f"/{self.company_slug}/"):
-                url = f"https://jobs.ashbyhq.com{path}"
-                if url not in seen_urls:
-                    seen_urls.add(url)
-                    jobs.append(Job(
-                        company=self.company_name,
-                        title=title.strip(),
-                        url=url,
-                        source="ashby",
-                    ))
+        board_url = f"https://jobs.ashbyhq.com/{self.company_slug}"
+        for href, title, _attributes in iter_html_anchor_links(page_html):
+            url = urljoin(board_url, href)
+            parts = [part for part in urlparse(url).path.split("/") if part]
+            if len(parts) < 2 or parts[0] != self.company_slug:
+                continue
+            if not re.fullmatch(r"[a-f0-9-]+", parts[1], re.IGNORECASE):
+                continue
+            if url not in seen_urls:
+                seen_urls.add(url)
+                jobs.append(Job(
+                    company=self.company_name,
+                    title=title,
+                    url=url,
+                    source="ashby",
+                ))
 
         return jobs
