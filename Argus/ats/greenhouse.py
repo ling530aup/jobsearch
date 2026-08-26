@@ -2,15 +2,59 @@
 
 import html
 import re
-from typing import List
+from typing import Callable, List
 from urllib.parse import urljoin, urlparse
 
+from .detector_url_utils import is_public_board_url, normalize_ats_url
 from .fetcher import CareerFetcher
 from ..models import Job
 
 
 class GreenhouseFetcher(CareerFetcher):
     """Fetcher for Greenhouse ATS job boards."""
+
+    @staticmethod
+    def extract_webflow_board_url(page_html: str) -> str:
+        """Return a Greenhouse board encoded in a Webflow widget, if present."""
+        if "boards-api.greenhouse.io/v1/boards/" not in page_html.casefold():
+            return ""
+        match = re.search(
+            r'''\bdata-board-id\s*=\s*["']([a-z0-9][a-z0-9_-]*)["']''',
+            page_html,
+            re.IGNORECASE,
+        )
+        if not match:
+            return ""
+        return f"https://boards.greenhouse.io/{match.group(1)}"
+
+    @staticmethod
+    def is_usable_board_url(
+        candidate_url: str,
+        get_response: Callable[[str], object],
+    ) -> bool:
+        """Verify a Greenhouse candidate without duplicating the HTTP policy.
+
+        Public board pages are fetched once by ``GreenhouseFetcher``. Probe
+        only ``boards-api`` URLs because retired or guessed board slugs are
+        commonly left in old corporate-page markup.
+        """
+        candidate_host = urlparse(str(candidate_url)).netloc.casefold()
+        if not candidate_host.startswith("boards-api."):
+            return True
+        normalized = normalize_ats_url(candidate_url, "greenhouse")
+        parts = [part for part in urlparse(normalized).path.split("/") if part]
+        if not parts or parts[0] in {"embed", "v1", "boards"}:
+            return False
+        board_token = parts[0]
+        api_url = f"https://boards-api.greenhouse.io/v1/boards/{board_token}/jobs"
+        try:
+            response = get_response(api_url)
+            if response.status_code != 200:
+                return False
+            data = response.json()
+            return isinstance(data, dict) and isinstance(data.get("jobs"), list)
+        except Exception:
+            return False
 
     def __init__(self, company_name: str, career_url: str, timeout: float = 30.0):
         super().__init__(company_name, career_url, timeout)
@@ -42,8 +86,7 @@ class GreenhouseFetcher(CareerFetcher):
             # Do not turn a Greenhouse CDN resource such as ``/locales``
             # into a made-up board slug.  Browser network logs contain those
             # assets on otherwise unrelated career sites.
-            from .detector import ATSDetector
-            if not ATSDetector.is_public_board_url(self.career_url, "greenhouse"):
+            if not is_public_board_url(self.career_url, "greenhouse"):
                 return []
             # boards-api uses /v1/boards/{token}/jobs; public boards use
             # /{token}. Never mistake the API's "v1" segment for a token.

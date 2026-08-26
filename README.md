@@ -7,8 +7,12 @@ A Python-based job search agent that automatically crawls company career pages t
 ```
 Argus/                          # Crawler orchestration, domain models, filters, storage, ATS adapters
   ats/fetcher.py                # Shared fetcher lifecycle abstraction
-  ats/http_client.py            # HTTP retry and client policy
+  ats/http_client.py            # HTTP retry policy and host-scoped TLS fallback
   ats/browser_utils.py          # Shared Playwright navigation and overlay helpers
+  ats/detector.py               # Stateful ATS detection and board resolution
+  ats/greenhouse.py             # Greenhouse fetching and Greenhouse-specific board validation
+  ats/detector_patterns.py      # Reusable ATS URL and HTML recognition rules
+  ats/detector_url_utils.py     # ATS URL extraction, validation, and normalisation
 config/profiles/                # Per-profile job-search preferences
 frontend/                       # Dashboard client (API, state, UI, event coordination)
 web/server.py                   # Local dashboard and MySQL-backed API

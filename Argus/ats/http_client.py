@@ -3,6 +3,7 @@
 import logging
 import sys
 import time
+from urllib.parse import urlparse
 
 import httpx
 
@@ -31,12 +32,26 @@ class RetryingClient(httpx.Client):
         self.last_status_code = None
         self.stop_event = None
         self._insecure_certificate_client = None
+        self._certificate_fallback_origins = set()
 
     def _ensure_not_cancelled(self) -> None:
         if self.stop_event is not None and self.stop_event.is_set():
             raise RuntimeError("company crawl cancelled")
 
     def request(self, method: str, url, **kwargs):
+        if (
+            self._insecure_certificate_client is not None
+            and self._request_origin(url) in self._certificate_fallback_origins
+        ):
+            # A public endpoint with a broken CA chain will fail the verified
+            # handshake for every paginated request. Once this client has
+            # confirmed that specific failure, reuse its fallback connection
+            # instead of paying the full failed-request timeout per page.
+            self._ensure_not_cancelled()
+            response = self._insecure_certificate_client.request(method, url, **kwargs)
+            self.last_status_code = response.status_code
+            return response
+
         for attempt in range(self.retry_attempts):
             self._ensure_not_cancelled()
             response = None
@@ -54,6 +69,7 @@ class RetryingClient(httpx.Client):
                     return response
             except self.RETRYABLE_EXCEPTIONS:
                 if self._is_certificate_verification_error():
+                    self._certificate_fallback_origins.add(self._request_origin(url))
                     response = self._request_with_system_certificate_fallback(
                         method, url, **kwargs,
                     )
@@ -67,6 +83,11 @@ class RetryingClient(httpx.Client):
     def _is_certificate_verification_error() -> bool:
         """Return whether the active exception is a missing local CA chain."""
         return "certificate_verify_failed" in str(sys.exception()).casefold()
+
+    @staticmethod
+    def _request_origin(url) -> str:
+        """Return the network origin used to scope a TLS fallback decision."""
+        return urlparse(str(url)).netloc.casefold()
 
     @staticmethod
     def _retry_delay(response, attempt: int) -> float:
@@ -103,6 +124,7 @@ class RetryingClient(httpx.Client):
         if self._insecure_certificate_client is not None:
             self._insecure_certificate_client.close()
             self._insecure_certificate_client = None
+        self._certificate_fallback_origins.clear()
         super().close()
 
 
