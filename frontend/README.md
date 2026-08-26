@@ -1,6 +1,6 @@
-# Argus Job Search Console 前端
+# Argus Dashboard 前端
 
-这是 Argus 的本地 dashboard。页面代码按职责拆分：
+这是 Argus 的本地 MySQL dashboard。页面代码按职责拆分：
 
 - `index.html`：页面骨架与可访问的表单控件
 - `styles.css`：视觉系统、响应式布局、数据表与运行面板样式
@@ -14,7 +14,8 @@
 
 ## 运行
 
-在项目根目录运行：
+先按根目录 [README](../README.md) 安装 Python 依赖、Playwright，并使用
+`sql/jobsearch_schema.sql` 初始化 MySQL。然后在项目根目录运行：
 
 ```bash
 ./venv/bin/python web/server.py
@@ -26,10 +27,10 @@
 ARGUS_PORT=9000 ./venv/bin/python web/server.py
 ```
 
-## 行为说明
+## 数据与 API 边界
 
-页面只从 MySQL 的 `jobs`、`companies` 与 `crawl_runs` 表读取职位和运行历史，不读取 `jobs.json`。职位结果是全局数据库视图，支持公司、地点、职位标题和申请状态筛选；列表按页加载。`applied` checkbox 会通过 API 直接更新数据库。
+页面只从 MySQL 的 `jobs`、`companies` 与 `crawl_runs` 表读取职位和运行历史，不读取 `jobs.json`。职位结果是全局数据库视图，支持公司、地点、职位标题和申请状态筛选；列表按页加载。`applied` checkbox 会通过 `PATCH /api/jobs/<id>/applied` 直接更新数据库。
 
 公司和地点筛选位于各自表头的多选下拉列表中，可搜索并勾选多个精确选项。职位标题筛选位于表头，按空格拆分关键词并执行包含匹配，例如 `software engineer` 会匹配同时含有两个词的职位。
 
-“Runs & Logs”中的 profile 只用于决定 crawler 运行时读取哪套配置，不会划分或筛选数据库结果。crawler 仍保留既有的文件去重与 JSON/CSV 写入逻辑；只有新职位会写入 MySQL，并关联到该次 `crawl_runs` 记录。
+“Runs & Logs”中的 profile 只用于决定 crawler 运行时读取哪套配置，不会划分或筛选数据库结果。一次只允许一个后台 crawl；crawler 仍保留文件去重与 JSON/CSV 写入逻辑，只有新职位会写入 MySQL，并关联到该次 `crawl_runs` 记录。Crawler 的 MySQL upsert 不会覆盖前端维护的 `applied` 状态。
