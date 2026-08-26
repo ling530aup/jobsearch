@@ -2,7 +2,7 @@
 
 from typing import List
 
-from .base import CareerFetcher
+from .fetcher import CareerFetcher
 from ..models import Job
 
 

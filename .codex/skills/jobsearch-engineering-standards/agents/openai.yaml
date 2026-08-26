@@ -1,0 +1,4 @@
+interface:
+  display_name: "Jobsearch Engineering Standards"
+  short_description: "Maintain clear, modular, tested project code."
+  default_prompt: "Use $jobsearch-engineering-standards to implement this change."

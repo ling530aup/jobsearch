@@ -5,7 +5,7 @@ import json
 from typing import List, Optional
 from urllib.parse import urlparse, parse_qs
 
-from .base import CareerFetcher
+from .fetcher import CareerFetcher
 from ..models import Job
 
 

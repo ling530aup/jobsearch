@@ -7,13 +7,13 @@ import re
 from typing import List, Tuple
 from urllib.parse import parse_qsl, urlencode, urljoin, urlparse, urlunparse
 
-from .base import (
-    CareerFetcher,
+from .browser_utils import (
     create_browser_context,
     dismiss_browser_overlays,
     goto_browser_page,
     install_browser_page_handlers,
 )
+from .fetcher import CareerFetcher
 from ..models import Job
 
 

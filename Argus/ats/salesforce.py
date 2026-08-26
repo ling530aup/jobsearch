@@ -3,7 +3,7 @@
 import json
 from typing import List
 
-from .base import CareerFetcher
+from .fetcher import CareerFetcher
 from .generic import GenericFetcher
 from ..models import Job
 

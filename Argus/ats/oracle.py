@@ -4,7 +4,7 @@ import re
 from typing import List, Optional, Tuple
 from urllib.parse import urlparse, urlunparse
 
-from .base import CareerFetcher
+from .fetcher import CareerFetcher
 from ..models import Job
 
 

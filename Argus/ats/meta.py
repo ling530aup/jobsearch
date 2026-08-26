@@ -2,14 +2,14 @@
 
 from typing import List
 
-from .base import (
-    CareerFetcher,
+from .browser_utils import (
     create_browser_context,
     dismiss_browser_overlays,
     goto_browser_page,
     install_browser_page_handlers,
     scroll_page_to_bottom,
 )
+from .fetcher import CareerFetcher
 from .generic import GenericFetcher
 from ..models import Job
 

@@ -1,5 +1,9 @@
 # Repository Guidelines
 
+## Mandatory Engineering Standard
+
+For every implementation, refactor, bug fix, review, or documentation task, read and apply `.codex/skills/jobsearch-engineering-standards/SKILL.md` before making changes. This project-local requirement makes the standard applicable even when the skill is not explicitly invoked in a prompt.
+
 ## Project Structure & Module Organization
 
 - `Argus/` contains crawler orchestration, models, filtering, persistence, and ATS adapters in `Argus/ats/`.

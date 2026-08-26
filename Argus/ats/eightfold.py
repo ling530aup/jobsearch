@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from typing import List, Optional
 from urllib.parse import parse_qs, urljoin, urlparse
 
-from .base import CareerFetcher
+from .fetcher import CareerFetcher
 from ..models import Job
 
 

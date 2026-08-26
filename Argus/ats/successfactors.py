@@ -6,12 +6,12 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import List, Optional
 from urllib.parse import parse_qs, urlencode, urljoin, urlparse, urlunparse
 
-from .base import (
-    CareerFetcher,
+from .browser_utils import (
     dismiss_browser_overlays,
     goto_browser_page,
     install_browser_page_handlers,
 )
+from .fetcher import CareerFetcher
 from ..models import Job
 
 

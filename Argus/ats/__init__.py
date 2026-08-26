@@ -1,6 +1,6 @@
 """ATS adapters for job fetching."""
 
-from .base import CareerFetcher
+from .fetcher import CareerFetcher
 from .detector import ATSDetector
 from .greenhouse import GreenhouseFetcher
 from .lever import LeverFetcher

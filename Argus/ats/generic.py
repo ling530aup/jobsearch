@@ -8,8 +8,7 @@ from typing import List
 from html import unescape
 from urllib.parse import parse_qsl, urlencode, urljoin, urlparse, urlunparse
 
-from .base import (
-    CareerFetcher,
+from .browser_utils import (
     create_browser_context,
     dismiss_browser_overlays,
     goto_browser_page,
@@ -18,6 +17,7 @@ from .base import (
     install_browser_page_handlers,
     scroll_page_to_bottom,
 )
+from .fetcher import CareerFetcher
 from ..models import Job
 
 

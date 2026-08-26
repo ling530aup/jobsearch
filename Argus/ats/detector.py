@@ -6,7 +6,7 @@ from collections import Counter
 from typing import Optional
 from urllib.parse import parse_qs, urljoin, urlparse, urlunparse
 
-from .base import create_http_client
+from .http_client import create_http_client
 
 
 class ATSDetector:

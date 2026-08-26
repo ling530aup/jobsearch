@@ -2,6 +2,23 @@
 
 A Python-based job search agent that automatically crawls company career pages to find relevant job listings. It supports multiple Applicant Tracking Systems (ATS), user profiles for different preferences, and provides flexible filtering options.
 
+## Project Structure
+
+```
+Argus/                          # Crawler orchestration, domain models, filters, storage, ATS adapters
+  ats/fetcher.py                # Shared fetcher lifecycle abstraction
+  ats/http_client.py            # HTTP retry and client policy
+  ats/browser_utils.py          # Shared Playwright navigation and overlay helpers
+config/profiles/                # Per-profile job-search preferences
+frontend/                       # Dashboard client (API, state, UI, event coordination)
+web/server.py                   # Local dashboard and MySQL-backed API
+sql/jobsearch_schema.sql        # MySQL schema
+.codex/skills/
+  jobsearch-engineering-standards/  # Mandatory Codex engineering-quality standard
+```
+
+All Codex work in this repository follows the project-local engineering standard in `.codex/skills/jobsearch-engineering-standards/SKILL.md`. It requires modular, object-oriented design where appropriate, reuse of existing functionality, focused comments and tests, and README updates for material structure or workflow changes.
+
 ## Features
 
 - **Multi-ATS Support**: Automatically detects and crawls jobs from:
@@ -53,6 +70,8 @@ pip install "httpx[socks]"
 ## Quick Start
 
 ```bash
+# source env
+source venv/bin/activate
 # Run with the default profile
 python run_search.py
 

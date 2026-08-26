@@ -4,7 +4,7 @@ from typing import List
 from urllib.parse import urlparse
 from xml.etree import ElementTree
 
-from .base import CareerFetcher
+from .fetcher import CareerFetcher
 from ..models import Job
 
 

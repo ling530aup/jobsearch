@@ -6,7 +6,7 @@ import re
 from typing import List
 from urllib.parse import urljoin, urlparse
 
-from .base import CareerFetcher
+from .fetcher import CareerFetcher
 from ..models import Job
 
 
