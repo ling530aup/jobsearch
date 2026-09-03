@@ -553,6 +553,14 @@ class CrawlerResilienceTests(unittest.TestCase):
         )
         detector.close()
 
+    def test_detector_rejects_phenom_cdn_document_url(self):
+        document_url = (
+            "https://pp-cdn.phenompeople.com/CareerConnectResources/prod/"
+            "FIGLUS/documents/FIS-report.pdf"
+        )
+
+        self.assertFalse(ATSDetector.is_public_board_url(document_url, "phenom"))
+
     def test_product_name_does_not_misidentify_successfactors_ats(self):
         detector = ATSDetector()
         self.assertIsNone(detector._check_html_content(

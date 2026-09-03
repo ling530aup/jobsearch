@@ -44,7 +44,7 @@ def is_public_board_url(url: str, ats_type: Optional[str] = None) -> bool:
     )
     blocked_extensions = (
         ".js", ".css", ".png", ".jpg", ".jpeg", ".svg", ".ico",
-        ".webp", ".gif", ".woff", ".woff2",
+        ".webp", ".gif", ".woff", ".woff2", ".pdf",
     )
     if any(part in path for part in blocked_path_parts) or path.endswith(blocked_extensions):
         return False
@@ -111,6 +111,7 @@ def is_public_board_url(url: str, ats_type: Optional[str] = None) -> bool:
             host.endswith(".phenompeople.com")
             and (
                 host.startswith("cdn.")
+                or host.startswith("pp-cdn.")
                 or host.startswith("assets.")
                 or host.startswith("content-")
             )
