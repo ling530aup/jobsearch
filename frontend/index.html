@@ -19,6 +19,7 @@
       <nav class="nav" aria-label="主导航">
         <button class="nav-item active" data-tab="results"><span>▦</span> Job Results</button>
         <button class="nav-item" data-tab="runs"><span>◌</span> Runs &amp; Logs</button>
+        <button class="nav-item" data-tab="unloaded"><span>⊘</span> Unloaded Companies</button>
       </nav>
       <div class="sidebar-note"><span class="pulse"></span><span>DATABASE CONNECTED</span><small>MySQL · global job library</small></div>
     </aside>
@@ -32,8 +33,13 @@
       <section id="runs-tab" class="tab-panel">
         <header class="page-header"><div><p class="eyebrow">CRAWLER CONTROL</p><h1>运行与日志</h1><p class="subtitle">选择一个 crawler profile 启动搜索。profile 只影响这次抓取的配置，不会划分职位数据库。</p></div></header>
         <section class="launch-card"><div><span class="summary-label">START A NEW RUN</span><h2>获取新的职位</h2><p>后台运行 crawler；你可以停留在页面中查看实时进度。</p></div><div class="launch-controls"><label>运行 profile<select id="run-profile" aria-label="运行 profile"></select></label><button id="start-run" class="primary-button">开始获取 <span>→</span></button></div></section>
+        <section class="launch-card unloaded-launch"><div><span class="summary-label">MANUAL FOLLOW-UP</span><h2>更新未加载公司</h2><p>根据注册表与已加载公司重新生成清单，供后续手动申请。</p></div><div class="launch-controls"><button id="refresh-unloaded" class="primary-button">更新清单 <span>→</span></button></div></section>
         <section id="active-run" class="active-run hidden"><div class="active-run-header"><div><span class="summary-label">CURRENT RUN</span><h2 id="active-run-title">正在准备任务…</h2></div><span id="run-status" class="status-badge running">RUNNING</span></div><div class="progress-track"><div id="run-progress"></div></div><div class="progress-details"><span id="run-progress-copy">准备中</span><strong id="run-progress-percent">0%</strong></div><div id="run-logs" class="log-box" aria-live="polite"></div><div id="run-complete-actions" class="complete-actions hidden"><button id="view-current-run" class="primary-button">查看本次新增职位 →</button></div></section>
         <section class="run-history"><div class="section-title"><div><span class="summary-label">HISTORY</span><h2>历史运行</h2></div><button id="refresh-runs" class="text-button">刷新</button></div><div id="runs-list" class="runs-list"></div></section>
+      </section>
+      <section id="unloaded-tab" class="tab-panel">
+        <header class="page-header"><div><p class="eyebrow">MANUAL FOLLOW-UP</p><h1>未加载公司</h1><p class="subtitle">注册表中从未写入职位数据库的公司。可直接打开 Career URL 进行人工查看和申请。</p></div><button id="reload-unloaded" class="text-button">刷新列表</button></header>
+        <section class="table-area"><div class="table-meta"><span id="unloaded-count">正在读取…</span></div><div class="table-scroll"><table class="unloaded-table"><thead><tr><th>公司</th><th>Career URL</th><th>清单刷新时间</th></tr></thead><tbody id="unloaded-companies-body"></tbody></table></div><div id="unloaded-empty-state" class="empty-state hidden"><span>✓</span><h2>没有未加载公司</h2><p>运行 crawler 后可在「运行与日志」中重新更新清单。</p></div></section>
       </section>
     </main>
   </div>

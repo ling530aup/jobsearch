@@ -13,9 +13,10 @@ from .query import integer_value, serialise
 class DashboardHandler(BaseHTTPRequestHandler):
     """Translate HTTP requests into calls to the dashboard services."""
 
-    def __init__(self, jobs, runs, frontend: Path, *args, **kwargs):
+    def __init__(self, jobs, runs, unloaded_companies, frontend: Path, *args, **kwargs):
         self.jobs = jobs
         self.runs = runs
+        self.unloaded_companies = unloaded_companies
         self.frontend = frontend
         super().__init__(*args, **kwargs)
 
@@ -53,6 +54,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
             elif parsed.path == "/api/runs":
                 query = parse_qs(parsed.query)
                 self.send_json(self.runs.list_runs(integer_value(query, "limit", 30)))
+            elif parsed.path == "/api/unloaded-companies":
+                self.send_json(self.unloaded_companies.list_companies())
             elif parsed.path.startswith("/api/runs/"):
                 self._send_run(parsed.path.rsplit("/", 1)[-1])
             else:
@@ -64,16 +67,21 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.send_json({"error": f"Database request failed: {exc}"}, 503)
 
     def do_POST(self):
-        if self.path != "/api/runs":
-            self.send_json({"error": "Not found"}, 404)
-            return
         try:
-            profile = self.read_json().get("profile", "default")
-            self.send_json(self.runs.start(profile), 202)
+            if self.path == "/api/runs":
+                profile = self.read_json().get("profile", "default")
+                self.send_json(self.runs.start(profile), 202)
+            elif self.path == "/api/unloaded-companies":
+                self.send_json(self.unloaded_companies.refresh())
+            else:
+                self.send_json({"error": "Not found"}, 404)
         except ValueError as exc:
             self.send_json({"error": str(exc)}, 400)
         except RuntimeError as exc:
             self.send_json({"error": str(exc)}, 409)
+        except Exception as exc:
+            logging.getLogger(__name__).exception("Dashboard update failed")
+            self.send_json({"error": f"Database update failed: {exc}"}, 503)
 
     def do_PATCH(self):
         if not self.path.startswith("/api/jobs/") or not self.path.endswith("/applied"):

@@ -439,6 +439,24 @@ class MySQLStore:
         finally:
             connection.close()
 
+    def list_unloaded_companies(self) -> list[dict]:
+        """Return the current manually actionable companies in name order."""
+        if not self._ensure_database():
+            raise RuntimeError("MySQL is unavailable")
+        connection = self._connect(self.schema)
+        try:
+            cursor = connection.cursor(dictionary=True)
+            cursor.execute(
+                """SELECT id, name, career_url, refreshed_at
+                   FROM unloaded_companies
+                   ORDER BY name"""
+            )
+            rows = cursor.fetchall()
+            cursor.close()
+            return rows
+        finally:
+            connection.close()
+
     def get_run(self, run_id: int) -> Optional[dict]:
         """Return one crawl-run record for dashboard detail requests."""
         if not self._ensure_database():

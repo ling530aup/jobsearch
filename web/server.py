@@ -17,7 +17,7 @@ from Argus.mysql_store import MySQLStore
 from web.http_handler import DashboardHandler
 from web.profile_catalog import ProfileCatalog
 from web.run_manager import RunManager
-from web.services import JobService, RunService
+from web.services import JobService, RunService, UnloadedCompanyService
 
 
 FRONTEND = ROOT / "frontend"
@@ -30,7 +30,8 @@ def create_server(port: Optional[int] = None):
     profiles = ProfileCatalog(PROFILES)
     jobs = JobService(database, profiles)
     runs = RunService(database, profiles, RunManager(ROOT, PROFILES))
-    handler = partial(DashboardHandler, jobs, runs, FRONTEND)
+    unloaded_companies = UnloadedCompanyService(database, ROOT / "companies_registry.json")
+    handler = partial(DashboardHandler, jobs, runs, unloaded_companies, FRONTEND)
     server_port = port if port is not None else int(os.environ.get("ARGUS_PORT", "8787"))
     return ThreadingHTTPServer(("127.0.0.1", server_port), handler)
 

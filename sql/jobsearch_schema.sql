@@ -60,3 +60,13 @@ CREATE TABLE IF NOT EXISTS jobs (
     CONSTRAINT fk_jobs_crawl_run FOREIGN KEY (crawl_run_id) REFERENCES crawl_runs(id)
         ON DELETE RESTRICT
 ) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS unloaded_companies (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    name VARCHAR(255) NOT NULL,
+    career_url VARCHAR(1024) NOT NULL,
+    refreshed_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    PRIMARY KEY (id),
+    UNIQUE KEY uq_unloaded_companies_name (name),
+    KEY idx_unloaded_companies_refreshed (refreshed_at)
+) ENGINE=InnoDB;

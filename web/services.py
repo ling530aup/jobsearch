@@ -1,6 +1,11 @@
 """Dashboard application services independent from HTTP transport."""
 
 from Argus.mysql_store import MySQLStore
+from sync_unloaded_companies import (
+    RegistryCompanySource,
+    UnloadedCompanyRepository,
+    UnloadedCompanySync,
+)
 
 from .query import encode_cursor, first_value, parse_job_filters
 from .profile_catalog import ProfileCatalog
@@ -69,3 +74,26 @@ class RunService:
         if run_id.isdigit():
             return self.database.get_run(int(run_id))
         return None
+
+
+class UnloadedCompanyService:
+    """Refresh and read the dashboard's manual company follow-up list."""
+
+    def __init__(self, database: MySQLStore, registry_path):
+        self.database = database
+        self.registry_path = registry_path
+
+    def list_companies(self) -> dict:
+        companies = self.database.list_unloaded_companies()
+        return {"companies": companies, "total": len(companies)}
+
+    def refresh(self) -> dict:
+        """Rebuild the list from the registry and return the resulting count."""
+        registry_count, unloaded_count = UnloadedCompanySync(
+            RegistryCompanySource(self.registry_path),
+            UnloadedCompanyRepository(self.database),
+        ).run()
+        return {
+            "registry_total": registry_count,
+            "unloaded_total": unloaded_count,
+        }

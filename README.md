@@ -158,6 +158,25 @@ job, facet, and crawl-run APIs.  The dashboard reads `jobs`, `companies`, and
 preserve that field.  See [frontend/README.md](frontend/README.md) for the UI
 module and API behavior.
 
+### Unloaded company follow-up list
+
+After manually applying the added `unloaded_companies` table definition from
+`sql/jobsearch_schema.sql`, refresh the list with:
+
+```bash
+./venv/bin/python sync_unloaded_companies.py
+```
+
+The script reads the complete company set from gitignored
+`companies_registry.json`, compares names case-insensitively with
+`jobsearch.companies`, and writes the companies that have never been loaded
+into `unloaded_companies`.  Each row includes `name` and `career_url` for
+manual review or application.  It clears and replaces the table in one
+transaction each run, so companies loaded by a later batch do not remain in
+the list.  The dashboard provides the same refresh action in **Runs & Logs**;
+the **Unloaded Companies** tab displays the resulting company names and
+clickable Career URLs.
+
 ## Repository layout
 
 ```text
@@ -181,6 +200,7 @@ config/profiles/               Per-profile crawler configuration
 web/                           Local HTTP server, services, and run manager
 frontend/                      Static dashboard modules and styles
 sql/jobsearch_schema.sql       Manually provisioned MySQL schema
+sync_unloaded_companies.py      Refreshes MySQL companies missing from the loaded set
 tests/                         Deterministic unit and resilience tests
 ```
 

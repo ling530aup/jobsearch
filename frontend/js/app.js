@@ -1,6 +1,6 @@
-import { getBootstrap, getFacets, getJobs, getRun, getRuns, startRun, updateApplied } from './api.js';
+import { getBootstrap, getFacets, getJobs, getRun, getRuns, getUnloadedCompanies, refreshUnloadedCompanies, startRun, updateApplied } from './api.js';
 import { queryForJobs, resetJobs, state } from './state.js';
-import { renderActiveRun, renderJobs, renderLatestRun, renderRuns, setProfiles, setTab, toast } from './ui.js';
+import { renderActiveRun, renderJobs, renderLatestRun, renderRuns, renderUnloadedCompanies, setProfiles, setTab, toast } from './ui.js';
 
 const $ = id => document.getElementById(id);
 let openFacet = null;
@@ -9,6 +9,7 @@ const FACET_TYPES = ['company', 'location', 'date'];
 const FACET_LABELS = { company: '公司', location: '地点', date: '日期' };
 async function loadJobs({ append = false } = {}) { $('loading-copy').textContent = '正在读取数据库…'; try { const data = await getJobs(queryForJobs(append ? state.nextCursor : '')); if (append) state.jobs.push(...data.jobs); else state.jobs = data.jobs; state.nextCursor = data.next_cursor; state.total = data.total; renderJobs(state); } catch (error) { toast(error.message, 'error'); } }
 async function loadRuns() { try { const data = await getRuns(); state.runs = data.runs; renderRuns(data.runs); renderLatestRun(data.runs); } catch (error) { toast(error.message, 'error'); } }
+async function loadUnloadedCompanies() { $('unloaded-count').textContent = '正在读取数据库…'; try { const data = await getUnloadedCompanies(); state.unloadedCompanies = data.companies; renderUnloadedCompanies(data.companies); } catch (error) { toast(error.message, 'error'); $('unloaded-count').textContent = '无法读取清单'; } }
 async function loadFacets(exclude = 'company') { try { state.facets = await getFacets(queryForJobs(), exclude); updateFacetTriggers(); } catch (error) { toast(error.message, 'error'); } }
 async function refreshResults() { resetJobs(); await loadJobs(); }
 async function showRunResults(runId) { state.scope = 'all'; state.runId = Number(runId); document.querySelectorAll('.scope-button').forEach(button => button.classList.toggle('active', button.dataset.scope === 'all')); Object.assign(state.filters, { company: [], location: [], date: [], title: '', applied: 'all' }); $('table-title-filter').value = ''; document.querySelectorAll('[data-applied]').forEach(button => button.classList.toggle('active', button.dataset.applied === 'all')); updateFacetTriggers(); setTab('results'); await loadFacets(); await refreshResults(); }
@@ -21,7 +22,7 @@ function renderFacetOptions() { const term = $('facet-search').value.trim().toLo
 async function openFacetMenu(type, trigger) { openFacet = type; pendingFacetValues = [...state.filters[type]]; $('facet-menu-title').textContent = `筛选${facetLabel(type)}`; $('facet-search').value = ''; const rect = trigger.getBoundingClientRect(); const menu = $('facet-menu'); menu.classList.remove('hidden'); menu.style.left = `${Math.min(rect.left, window.innerWidth - 330)}px`; menu.style.top = `${Math.min(rect.bottom + 8, window.innerHeight - 430)}px`; $('facet-options').innerHTML = '<p class="facet-empty">正在更新可选项…</p>'; try { state.facets = await getFacets(queryForJobs(), type); renderFacetOptions(); $('facet-search').focus(); } catch (error) { closeFacetMenu(); toast(error.message, 'error'); } }
 function closeFacetMenu() { $('facet-menu').classList.add('hidden'); openFacet = null; }
 
-document.querySelectorAll('.nav-item').forEach(button => button.addEventListener('click', () => setTab(button.dataset.tab)));
+document.querySelectorAll('.nav-item').forEach(button => button.addEventListener('click', () => { setTab(button.dataset.tab); if (button.dataset.tab === 'unloaded') loadUnloadedCompanies(); }));
 document.querySelectorAll('.scope-button').forEach(button => button.addEventListener('click', async () => { state.scope = button.dataset.scope; state.runId = null; state.filters.company = []; state.filters.location = []; state.filters.date = []; document.querySelectorAll('.scope-button').forEach(item => item.classList.toggle('active', item === button)); await loadFacets(); await refreshResults(); }));
 let filterTimer;
 function bindFilter(inputId, key) { $(inputId).addEventListener('input', event => { state.filters[key] = event.target.value; clearTimeout(filterTimer); filterTimer = setTimeout(refreshResults, 220); }); }
@@ -35,6 +36,8 @@ $('view-current-run').addEventListener('click', event => showRunResults(event.cu
 $('open-latest-run').addEventListener('click', event => showRunResults(event.currentTarget.dataset.runId));
 $('runs-list').addEventListener('click', event => { const row = event.target.closest('[data-run-id]'); if (row) showRunResults(row.dataset.runId); });
 $('refresh-runs').addEventListener('click', loadRuns);
+$('reload-unloaded').addEventListener('click', loadUnloadedCompanies);
+$('refresh-unloaded').addEventListener('click', async () => { const button = $('refresh-unloaded'); button.disabled = true; try { const data = await refreshUnloadedCompanies(); toast(`已更新：${data.unloaded_total}/${data.registry_total} 家公司未加载`); await loadUnloadedCompanies(); setTab('unloaded'); } catch (error) { toast(error.message, 'error'); } finally { button.disabled = false; } });
 $('company-facet-trigger').addEventListener('click', event => openFacetMenu('company', event.currentTarget));
 $('location-facet-trigger').addEventListener('click', event => openFacetMenu('location', event.currentTarget));
 $('date-facet-trigger').addEventListener('click', event => openFacetMenu('date', event.currentTarget));
