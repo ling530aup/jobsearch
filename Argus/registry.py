@@ -1,12 +1,18 @@
 """Company registry with persistence."""
 
 import json
+import logging
+import os
 from pathlib import Path
+import tempfile
 from typing import Dict, List, Optional
 from datetime import datetime
 from threading import RLock
 
 from .models import Company
+
+
+logger = logging.getLogger(__name__)
 
 
 class CompanyRegistry:
@@ -20,21 +26,57 @@ class CompanyRegistry:
 
     def _load(self) -> None:
         """Load registry from file."""
-        if self.registry_path.exists():
+        if not self.registry_path.exists():
+            return
+        try:
             with open(self.registry_path, "r") as f:
                 data = json.load(f)
-                for company_data in data.get("companies", []):
+            company_rows = data.get("companies", [])
+            if not isinstance(company_rows, list):
+                raise ValueError("companies must be a list")
+            for company_data in company_rows:
+                try:
                     company = Company.from_dict(company_data)
                     self._companies[company.name.lower()] = company
+                except (TypeError, ValueError, AttributeError) as exc:
+                    logger.warning(
+                        "Skipping invalid company registry record %r: %s",
+                        company_data,
+                        exc,
+                    )
+        except (OSError, json.JSONDecodeError, TypeError, ValueError) as exc:
+            logger.warning(
+                "Unable to read company registry %s; continuing from profiles: %s",
+                self.registry_path,
+                exc,
+            )
+            self._companies.clear()
 
     def _save(self) -> None:
-        """Save registry to file."""
+        """Atomically save registry so interruption cannot truncate it."""
         data = {
             "companies": [c.to_dict() for c in self._companies.values()],
             "updated_at": datetime.now().isoformat()
         }
-        with open(self.registry_path, "w") as f:
-            json.dump(data, f, indent=2)
+        self.registry_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary_path = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                "w",
+                encoding="utf-8",
+                dir=self.registry_path.parent,
+                prefix=f".{self.registry_path.name}.",
+                suffix=".tmp",
+                delete=False,
+            ) as temporary_file:
+                temporary_path = Path(temporary_file.name)
+                json.dump(data, temporary_file, indent=2)
+                temporary_file.flush()
+                os.fsync(temporary_file.fileno())
+            os.replace(temporary_path, self.registry_path)
+        finally:
+            if temporary_path and temporary_path.exists():
+                temporary_path.unlink()
 
     def add(self, company: Company) -> None:
         """Add or update a company."""
@@ -89,5 +131,22 @@ class CompanyRegistry:
         with self._lock:
             company = self.get(name)
             if company:
+                company.last_crawled = datetime.now().isoformat()
+                self._save()
+
+    def update_crawl_result(
+        self,
+        name: str,
+        ats_type: Optional[str] = None,
+        career_url: Optional[str] = None,
+    ) -> None:
+        """Persist one crawl timestamp and, only when supplied, its proven ATS."""
+        with self._lock:
+            company = self.get(name)
+            if company:
+                if ats_type:
+                    company.ats_type = ats_type
+                if career_url:
+                    company.career_url = career_url
                 company.last_crawled = datetime.now().isoformat()
                 self._save()

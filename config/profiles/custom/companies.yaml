@@ -233,7 +233,7 @@ companies:
   ats_type: workday
 - name: Cinven
   career_url: https://cinven.pinpointhq.com/
-  ats_type: workday
+  ats_type: pinpoint
 - name: Citadel
   career_url: https://www.citadel.com/careers/
   ats_type: custom

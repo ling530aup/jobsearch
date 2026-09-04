@@ -66,6 +66,7 @@ class Job:
         # into one job.  Keep only known identity fields; tracking and search
         # parameters are still discarded.
         job_identifier_keys = {
+            "gh_jid",
             "jobreqid",
             "jobid",
             "job_req_id",

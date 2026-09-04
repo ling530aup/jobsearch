@@ -12,6 +12,7 @@ from .detector_patterns import (
 from .detector_url_utils import (
     extract_candidate_urls,
     is_public_board_url,
+    is_reusable_cached_board_url,
     normalize_ats_url,
     select_best_candidate_url,
 )
@@ -36,6 +37,7 @@ class ATSDetector:
     _extract_candidate_urls = staticmethod(extract_candidate_urls)
     _normalize_ats_url = staticmethod(normalize_ats_url)
     is_public_board_url = staticmethod(is_public_board_url)
+    is_reusable_cached_board_url = staticmethod(is_reusable_cached_board_url)
 
     def __init__(self, timeout: float = 15.0):
         self.timeout = timeout
@@ -214,7 +216,7 @@ class ATSDetector:
             ats_type = self._check_url_patterns(src)
             if ats_type == "greenhouse" and not self._greenhouse_candidate_is_usable(src):
                 continue
-            if ats_type:
+            if ats_type and self.is_public_board_url(src, ats_type):
                 return ats_type
         return None
 

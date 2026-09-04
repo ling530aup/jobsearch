@@ -15,6 +15,25 @@ def test_detector_recognizes_successfactors_url_and_embed():
         detector.close()
 
 
+def test_detector_recognizes_branded_successfactors_search_page():
+    detector = ATSDetector()
+    try:
+        assert detector._check_html_content(
+            '<script src="https://rmkcdn.successfactors.com/site/search.js"></script>'
+            '<script src="/platform/js/search/search.js"></script>'
+        ) == "successfactors"
+        assert detector.is_reusable_cached_board_url(
+            "https://careers.example.com/search/?q=analyst",
+            "successfactors",
+        )
+        assert not detector.is_reusable_cached_board_url(
+            "https://careers.example.com/about-us",
+            "successfactors",
+        )
+    finally:
+        detector.close()
+
+
 def test_successfactors_builds_standard_job_search_url():
     fetcher = SuccessFactorsFetcher(
         "Pictet Asset Management",

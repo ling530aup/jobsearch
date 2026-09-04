@@ -447,7 +447,7 @@ class MySQLStore:
         try:
             cursor = connection.cursor(dictionary=True)
             cursor.execute(
-                """SELECT id, name, career_url, refreshed_at
+                """SELECT id, name, career_url, applied, refreshed_at
                    FROM unloaded_companies
                    ORDER BY name"""
             )
@@ -484,6 +484,32 @@ class MySQLStore:
             connection.commit()
             cursor.execute("SELECT id, applied FROM jobs WHERE id=%s", (job_id,))
             row = cursor.fetchone(); cursor.close(); return row
+        finally:
+            connection.close()
+
+    def update_unloaded_company_applied(
+        self,
+        company_id: int,
+        applied: bool,
+    ) -> Optional[dict]:
+        """Update only the dashboard-owned applied flag for one company."""
+        if not self._ensure_database():
+            raise RuntimeError("MySQL is unavailable")
+        connection = self._connect(self.schema)
+        try:
+            cursor = connection.cursor(dictionary=True)
+            cursor.execute(
+                "UPDATE unloaded_companies SET applied=%s WHERE id=%s",
+                (applied, company_id),
+            )
+            connection.commit()
+            cursor.execute(
+                "SELECT id, applied FROM unloaded_companies WHERE id=%s",
+                (company_id,),
+            )
+            row = cursor.fetchone()
+            cursor.close()
+            return row
         finally:
             connection.close()
 

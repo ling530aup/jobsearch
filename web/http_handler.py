@@ -84,16 +84,30 @@ class DashboardHandler(BaseHTTPRequestHandler):
             self.send_json({"error": f"Database update failed: {exc}"}, 503)
 
     def do_PATCH(self):
-        if not self.path.startswith("/api/jobs/") or not self.path.endswith("/applied"):
+        if self.path.startswith("/api/jobs/") and self.path.endswith("/applied"):
+            service = self.jobs
+            resource_id = self.path.split("/")[3]
+            missing_message = "Job not found"
+        elif (
+            self.path.startswith("/api/unloaded-companies/")
+            and self.path.endswith("/applied")
+        ):
+            service = self.unloaded_companies
+            resource_id = self.path.split("/")[3]
+            missing_message = "Company not found"
+        else:
             self.send_json({"error": "Not found"}, 404)
             return
         try:
-            job_id = int(self.path.split("/")[3])
+            item_id = int(resource_id)
             payload = self.read_json()
             if not isinstance(payload.get("applied"), bool):
                 raise ValueError("applied must be a boolean")
-            result = self.jobs.update_applied(job_id, payload["applied"])
-            self.send_json(result if result else {"error": "Job not found"}, 200 if result else 404)
+            result = service.update_applied(item_id, payload["applied"])
+            self.send_json(
+                result if result else {"error": missing_message},
+                200 if result else 404,
+            )
         except ValueError as exc:
             self.send_json({"error": str(exc)}, 400)
         except Exception as exc:

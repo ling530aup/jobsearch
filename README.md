@@ -103,7 +103,9 @@ companies:
 Set `ats_type` to a supported adapter when known; `unknown`, `generic`, or
 `custom` lets the detector select a public board or use the browser fallback.
 The registry caches successfully validated board URLs in the gitignored
-`companies_registry.json`.
+`companies_registry.json`. If a cached board later returns no jobs, the crawler
+tries the original profile careers URL once so it can discover a replacement;
+successful cached boards do not incur this extra request.
 
 ## Crawl flow and output
 
@@ -115,9 +117,10 @@ profile YAML -> Orchestrator -> detector / ATS fetcher -> title filter
 
 Dedicated adapters currently cover Greenhouse, Lever, Ashby, Workday,
 Eightfold, SuccessFactors, Workable, SmartRecruiters, Oracle, Recruitee,
-Personio, BambooHR, TalentBrew, Salesforce, Phenom, Amazon, Apple, Google,
-Meta, TikTok, and Uber.  Other public career pages use `GenericFetcher` with
-Playwright.
+Personio, BambooHR, Teamtailor, Pinpoint, TalentBrew, Salesforce, Phenom,
+Amazon, Apple, Google, Meta, TikTok, and Uber. Teamtailor and Pinpoint use
+lightweight public HTTP pages or feeds rather than Playwright. Other public
+career pages use `GenericFetcher` with Playwright.
 
 Results are written per profile, date, and company:
 
@@ -170,10 +173,11 @@ After manually applying the added `unloaded_companies` table definition from
 The script reads the complete company set from gitignored
 `companies_registry.json`, compares names case-insensitively with
 `jobsearch.companies`, and writes the companies that have never been loaded
-into `unloaded_companies`.  Each row includes `name` and `career_url` for
-manual review or application.  It clears and replaces the table in one
-transaction each run, so companies loaded by a later batch do not remain in
-the list.  The dashboard provides the same refresh action in **Runs & Logs**;
+into `unloaded_companies`. Each row includes `name`, `career_url`, and an
+`applied` checkbox for manual review or application. It clears and replaces
+the table in one transaction each run, so companies loaded by a later batch
+do not remain in the list, while retaining `applied` for companies that remain
+unloaded. The dashboard provides the same refresh action in **Runs & Logs**;
 the **Unloaded Companies** tab displays the resulting company names and
 clickable Career URLs.
 

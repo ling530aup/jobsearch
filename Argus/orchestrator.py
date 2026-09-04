@@ -52,6 +52,8 @@ class Orchestrator:
         self._company_outcomes = {}
         self._company_started = {}
         self._stop_event = Event()
+        self._profile_career_urls = {}
+        self._cached_registry_urls = {}
 
         self.registry = CompanyRegistry()
         self.store = JobStore(output_dir)
@@ -81,20 +83,26 @@ class Orchestrator:
         with open(path, "r") as f:
             data = yaml.safe_load(f)
 
+        # Tests and integrations may construct an orchestrator without calling
+        # __init__; initialize these compatibility-safe caches at this boundary.
+        if not hasattr(self, "_profile_career_urls"):
+            self._profile_career_urls = {}
+        if not hasattr(self, "_cached_registry_urls"):
+            self._cached_registry_urls = {}
         for company_data in data.get("companies", []):
             name = company_data.get("name")
             career_url = company_data.get("career_url")
+            # Keep the user-maintained landing page available if a previously
+            # resolved ATS board later expires or the employer changes vendor.
+            if name and career_url:
+                self._profile_career_urls[name.casefold()] = career_url
             ats_type = company_data.get("ats_type")
             detected = self.registry.get(name) if name else None
-            cached_type = ATSDetector._check_url_patterns(
-                detected.career_url
-            ) if detected and detected.career_url else None
             cached_board_is_valid = bool(
                 detected
                 and detected.ats_type
                 and detected.ats_type != "unknown"
-                and cached_type == detected.ats_type
-                and ATSDetector.is_public_board_url(
+                and ATSDetector.is_reusable_cached_board_url(
                     detected.career_url,
                     detected.ats_type,
                 )
@@ -114,6 +122,7 @@ class Orchestrator:
                 # let add_many() below replace that working URL with the
                 # profile's corporate URL before crawling starts.
                 career_url = detected.career_url
+                self._cached_registry_urls[name.casefold()] = career_url
             company = Company(
                 name=name,
                 career_url=career_url,
@@ -223,6 +232,58 @@ class Orchestrator:
         """Compatibility facade for the reusable ATS fetcher registry."""
         return ATSFetcherRegistry.classes()
 
+    @classmethod
+    def _ats_type_for_fetcher(cls, fetcher) -> str:
+        """Return the registered ATS name for a concrete fetcher instance."""
+        for ats_type, fetcher_class in cls._fetcher_classes().items():
+            if isinstance(fetcher, fetcher_class):
+                return ats_type
+        return "generic"
+
+    def _fetch_with_discovery(self, company: Company, fetcher) -> tuple:
+        """Run one fetcher and at most one adapter discovered by that fetcher.
+
+        Returning the proven type and URL separately prevents detection-only
+        candidates from leaking into the persistent registry.
+        """
+        with fetcher:
+            jobs = fetcher.fetch_job_list()
+            fetcher_client = getattr(fetcher, "_client", None)
+            blocked_by_http = bool(
+                fetcher_client
+                and getattr(fetcher_client, "last_status_code", None) in {403, 451}
+            )
+            discovered_type = getattr(fetcher, "discovered_ats_type", "")
+            discovered_url = getattr(fetcher, "discovered_ats_url", "")
+
+        proven_type = self._ats_type_for_fetcher(fetcher) if jobs else ""
+        proven_url = fetcher.career_url if jobs else ""
+        discovered_class = self._fetcher_classes().get(discovered_type)
+        if (
+            discovered_class
+            and discovered_class is not fetcher.__class__
+            and discovered_url
+        ):
+            logger.info(
+                "[%s] discovered ATS=%s at %s; retrying once with %s",
+                company.name,
+                discovered_type,
+                discovered_url,
+                discovered_class.__name__,
+            )
+            discovered_fetcher = discovered_class(
+                company.name,
+                discovered_url,
+                self.timeout,
+            )
+            discovered_fetcher.set_stop_event(self._stop_event)
+            with discovered_fetcher:
+                discovered_jobs = discovered_fetcher.fetch_job_list()
+            if discovered_jobs:
+                return discovered_jobs, discovered_type, discovered_url, False
+
+        return jobs, proven_type, proven_url, blocked_by_http
+
     def crawl_company(self, company: Company) -> List[Job]:
         """Crawl jobs from a single company.
 
@@ -236,121 +297,93 @@ class Orchestrator:
         with self._run_stats_lock:
             self._company_started[company.name] = started_at
         logger.info("[%s] crawl started", company.name)
-        original_career_url = company.career_url
+        profile_career_url = self._profile_career_urls.get(
+            company.name.casefold(),
+            company.career_url,
+        )
+        cached_career_url = self._cached_registry_urls.get(company.name.casefold(), "")
 
         try:
-            with self._get_fetcher(company) as fetcher:
-                jobs = fetcher.fetch_job_list()
-                discovered_type = getattr(fetcher, "discovered_ats_type", "")
-                discovered_url = getattr(fetcher, "discovered_ats_url", "")
-                discovered_class = self._fetcher_classes().get(discovered_type)
-                if (
-                    discovered_class
-                    and discovered_class is not fetcher.__class__
-                    and discovered_url
-                ):
-                    logger.info(
-                        "[%s] browser discovered ATS=%s at %s; retrying with %s",
-                        company.name,
-                        discovered_type,
-                        discovered_url,
-                        discovered_class.__name__,
-                    )
-                    discovered_fetcher = discovered_class(
-                        company.name,
-                        discovered_url,
-                        self.timeout,
-                    )
-                    discovered_fetcher.set_stop_event(self._stop_event)
-                    with discovered_fetcher:
-                        discovered_jobs = discovered_fetcher.fetch_job_list()
-                    if discovered_jobs:
-                        jobs = discovered_jobs
-                        company.ats_type = discovered_type
-                        company.career_url = discovered_url
-                if not jobs and not isinstance(fetcher, GenericFetcher):
-                    fetcher_client = getattr(fetcher, "_client", None)
-                    blocked_by_http = bool(
-                        fetcher_client
-                        and getattr(fetcher_client, "last_status_code", None)
-                        in {403, 451}
-                    )
-                    fallback_url = (
-                        original_career_url
-                        if blocked_by_http
-                        else fetcher.career_url
-                    )
-                    logger.info(
-                        "[%s] %s returned no jobs%s; trying generic fallback at %s",
-                        company.name,
-                        fetcher.__class__.__name__,
-                        " after HTTP block" if blocked_by_http else "",
-                        fallback_url,
-                    )
-                    fallback = GenericFetcher(
-                        company.name,
-                        fallback_url,
-                        self.timeout,
-                    )
-                    fallback.set_stop_event(self._stop_event)
-                    with fallback:
-                        jobs = fallback.fetch_job_list()
-                fetched_count = len(jobs)
-                if fetched_count:
-                    self.registry.update_detection(
-                        company.name,
-                        company.ats_type or "unknown",
-                        company.career_url,
-                    )
-                with self._run_stats_lock:
-                    self._run_fetched += fetched_count
-
-                # Keep company metadata with the domain objects. This lets
-                # every persistence backend use one save_jobs(jobs) contract.
-                for job in jobs:
-                    job.career_url = company.career_url
-                    job.ats_type = company.ats_type
-
-                # Filter by titles if configured
-                if self.title_filter and jobs:
-                    jobs = self.title_filter.filter_jobs(jobs)
-                title_count = len(jobs)
-
-                # Filter by location if configured
-                if self.location_filter and jobs:
-                    jobs = self.location_filter.filter_jobs(jobs)
-                location_count = len(jobs)
-
-                if fetched_count == 0:
-                    outcome = "fetch_empty"
-                elif title_count == 0:
-                    outcome = "title_filtered"
-                elif location_count == 0:
-                    outcome = "location_filtered"
-                else:
-                    outcome = "matched"
-                with self._run_stats_lock:
-                    self._company_outcomes[company.name] = outcome
-
-                # Save to store
-                new_count = self.store.save_jobs(jobs)
-                with self._run_stats_lock:
-                    self._run_saved += new_count
-
-                # Update registry
-                self.registry.update_last_crawled(company.name)
-
+            fetcher = self._get_fetcher(company)
+            jobs, proven_type, proven_url, blocked_by_http = (
+                self._fetch_with_discovery(company, fetcher)
+            )
+            if not jobs and not isinstance(fetcher, GenericFetcher):
+                # A stale cached board gets exactly one retry from the profile
+                # landing page. Healthy cached paths incur no extra request.
+                fallback_url = (
+                    profile_career_url
+                    if cached_career_url or blocked_by_http
+                    else fetcher.career_url
+                )
                 logger.info(
-                    "[%s] crawl finished: fetched=%d title=%d location=%d new=%d elapsed=%.2fs",
+                    "[%s] %s returned no jobs%s; trying generic fallback at %s",
                     company.name,
-                    fetched_count,
-                    title_count,
-                    location_count,
-                    new_count,
-                    perf_counter() - started_at,
+                    fetcher.__class__.__name__,
+                    " after cached/HTTP failure"
+                    if cached_career_url or blocked_by_http
+                    else "",
+                    fallback_url,
+                )
+                fallback = GenericFetcher(company.name, fallback_url, self.timeout)
+                fallback.set_stop_event(self._stop_event)
+                jobs, proven_type, proven_url, _ = self._fetch_with_discovery(
+                    company,
+                    fallback,
                 )
 
-                return jobs
+            if jobs:
+                company.ats_type = proven_type or "generic"
+                company.career_url = proven_url or profile_career_url
+            fetched_count = len(jobs)
+            with self._run_stats_lock:
+                self._run_fetched += fetched_count
+
+            # Keep company metadata with the domain objects. This lets every
+            # persistence backend use one save_jobs(jobs) contract.
+            for job in jobs:
+                job.career_url = company.career_url
+                job.ats_type = company.ats_type
+
+            if self.title_filter and jobs:
+                jobs = self.title_filter.filter_jobs(jobs)
+            title_count = len(jobs)
+            if self.location_filter and jobs:
+                jobs = self.location_filter.filter_jobs(jobs)
+            location_count = len(jobs)
+
+            if fetched_count == 0:
+                outcome = "fetch_empty"
+            elif title_count == 0:
+                outcome = "title_filtered"
+            elif location_count == 0:
+                outcome = "location_filtered"
+            else:
+                outcome = "matched"
+            with self._run_stats_lock:
+                self._company_outcomes[company.name] = outcome
+
+            new_count = self.store.save_jobs(jobs)
+            with self._run_stats_lock:
+                self._run_saved += new_count
+
+            # Timestamp and proven detection share one atomic registry write.
+            self.registry.update_crawl_result(
+                company.name,
+                company.ats_type if fetched_count else None,
+                company.career_url if fetched_count else None,
+            )
+
+            logger.info(
+                "[%s] crawl finished: fetched=%d title=%d location=%d new=%d elapsed=%.2fs",
+                company.name,
+                fetched_count,
+                title_count,
+                location_count,
+                new_count,
+                perf_counter() - started_at,
+            )
+            return jobs
 
         except Exception as e:
             logger.exception("[%s] crawl failed after %.2fs: %s", company.name, perf_counter() - started_at, e)

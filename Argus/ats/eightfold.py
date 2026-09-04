@@ -18,8 +18,11 @@ class EightfoldFetcher(CareerFetcher):
     # PCSX currently caps public responses at ten positions even when a
     # larger ``num``/``size`` is supplied. A small bounded fan-out avoids
     # turning a 1,000+ job catalogue into hundreds of serial round trips.
-    PAGE_WORKERS = 6
+    PAGE_WORKERS = 4
     MAX_POSITIONS = 10_000
+    # Apply the shorter bound to each independently retried PCSX page, not to
+    # the company. Large but healthy catalogues therefore remain complete.
+    PCSX_PAGE_TIMEOUT_SECONDS = 12.0
 
     @classmethod
     def _format_locations(cls, value) -> str:
@@ -155,6 +158,7 @@ class EightfoldFetcher(CareerFetcher):
             else f"{urlparse(entry_url).scheme}://{urlparse(entry_url).netloc}"
         )
         api_url = f"{api_origin}/api/pcsx/search"
+
         def fetch_page(offset: int):
             if self.stop_requested():
                 return {}, []
@@ -167,6 +171,7 @@ class EightfoldFetcher(CareerFetcher):
                         "location": "",
                         "start": offset,
                     },
+                    timeout=min(self.timeout, self.PCSX_PAGE_TIMEOUT_SECONDS),
                 )
                 if response.status_code != 200:
                     return {}, []

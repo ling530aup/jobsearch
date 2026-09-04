@@ -290,6 +290,18 @@ class CrawlerResilienceTests(unittest.TestCase):
         )
         detector.close()
 
+    def test_detector_ignores_url_pattern_with_bracketed_host(self):
+        detector = ATSDetector()
+        page = (
+            '<script>const hostPattern = "https://[a-zA-Z0-9-]+.example.com";</script>'
+            '<a href="https://jobs.lever.co/acme">Jobs</a>'
+        )
+
+        urls = detector._extract_candidate_urls(page, "https://acme.test/careers")
+
+        self.assertEqual(urls, ["https://jobs.lever.co/acme"])
+        detector.close()
+
     def test_detector_does_not_accept_stale_greenhouse_board(self):
         def handler(request):
             if request.url == "https://company.test/careers":
@@ -1536,6 +1548,10 @@ class CrawlerResilienceTests(unittest.TestCase):
                 "https://acme.wd3.myworkdayjobs.com/External",
             )
             self.assertEqual(
+                orchestrator._profile_career_urls["acme"],
+                "https://www.acme.test/careers",
+            )
+            self.assertEqual(
                 orchestrator.registry.get("Acme").career_url,
                 "https://acme.wd3.myworkdayjobs.com/External",
             )
@@ -1658,6 +1674,11 @@ class CrawlerResilienceTests(unittest.TestCase):
             ]),
             "London, United Kingdom; Dublin, Ireland",
         )
+
+    def test_eightfold_uses_a_per_page_timeout_without_catalogue_cutoff(self):
+        self.assertEqual(EightfoldFetcher.PAGE_WORKERS, 4)
+        self.assertEqual(EightfoldFetcher.PCSX_PAGE_TIMEOUT_SECONDS, 12.0)
+        self.assertFalse(hasattr(EightfoldFetcher, "MAX_PCSX_CATALOGUE_SECONDS"))
 
     def test_generic_reads_react_job_cards_and_locations(self):
         page = (

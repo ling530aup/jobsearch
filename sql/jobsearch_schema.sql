@@ -65,8 +65,13 @@ CREATE TABLE IF NOT EXISTS unloaded_companies (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     name VARCHAR(255) NOT NULL,
     career_url VARCHAR(1024) NOT NULL,
+    applied BOOLEAN NOT NULL DEFAULT FALSE,
     refreshed_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     PRIMARY KEY (id),
     UNIQUE KEY uq_unloaded_companies_name (name),
+    KEY idx_unloaded_companies_applied (applied),
     KEY idx_unloaded_companies_refreshed (refreshed_at)
 ) ENGINE=InnoDB;
+
+-- Existing databases: run this once manually before using the dashboard checkbox.
+-- ALTER TABLE unloaded_companies ADD COLUMN applied BOOLEAN NOT NULL DEFAULT FALSE AFTER career_url;

@@ -12,6 +12,7 @@ from .lever import LeverFetcher
 from .meta import MetaFetcher
 from .oracle import OracleFetcher
 from .personio import PersonioFetcher
+from .pinpoint import PinpointFetcher
 from .phenom import PhenomFetcher
 from .recruitee import RecruiteeFetcher
 from .salesforce import SalesforceFetcher
@@ -19,6 +20,7 @@ from .smartrecruiters import SmartRecruitersFetcher
 from .successfactors import SuccessFactorsFetcher
 from .talentbrew import TalentBrewFetcher
 from .tiktok import TikTokFetcher
+from .teamtailor import TeamtailorFetcher
 from .uber import UberFetcher
 from .workable import WorkableFetcher
 from .workday import WorkdayFetcher
@@ -40,6 +42,8 @@ class ATSFetcherRegistry:
         "recruitee": RecruiteeFetcher,
         "personio": PersonioFetcher,
         "bamboohr": BambooHRFetcher,
+        "teamtailor": TeamtailorFetcher,
+        "pinpoint": PinpointFetcher,
         "talentbrew": TalentBrewFetcher,
         "apple": AppleFetcher,
         "uber": UberFetcher,

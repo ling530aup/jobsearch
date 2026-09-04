@@ -1362,10 +1362,11 @@ class GenericFetcher(CareerFetcher):
     def _extract_jobs_from_html(self, html: str, base_url: str) -> List[Job]:
         """Extract job listings from HTML content."""
         jobs = self._extract_json_ld_jobs(html, base_url)
-        for job in self._extract_embedded_jobs(html, base_url):
-            if job.canonical_url not in {item.canonical_url for item in jobs}:
-                jobs.append(job)
         seen_urls = {job.canonical_url for job in jobs}
+        for job in self._extract_embedded_jobs(html, base_url):
+            if job.canonical_url not in seen_urls:
+                seen_urls.add(job.canonical_url)
+                jobs.append(job)
 
         # Find all links
         link_pattern = (
@@ -1395,6 +1396,8 @@ class GenericFetcher(CareerFetcher):
             parsed_href = urlparse(urljoin(base_url, href))
             path = parsed_href.path.casefold().rstrip("/")
             path_and_fragment = f"{path}/{parsed_href.fragment.casefold().lstrip('/')}"
+            if self._is_navigation_profile_path(path):
+                continue
             has_detail_path = bool(re.search(
                 r"/(?:jobs?|positions?|roles?|vacanc(?:y|ies)|openings?|"
                 r"opportunit(?:y|ies)|requisitions?|postings?)/[^/]+",
@@ -1409,7 +1412,7 @@ class GenericFetcher(CareerFetcher):
                 path_and_fragment,
             ))
             has_job_query = bool(re.search(
-                r"(?:job(?:id|reqid)?|positionid|requisitionid)=",
+                r"(?:gh_jid|job(?:id|reqid)?|positionid|requisitionid)=",
                 parsed_href.query,
                 re.IGNORECASE,
             ))
@@ -1441,6 +1444,21 @@ class GenericFetcher(CareerFetcher):
         return jobs
 
     @staticmethod
+    def _is_navigation_profile_path(path: str) -> bool:
+        """Reject Teamtailor-style navigation pages without hiding job URLs.
+
+        Career sites can legitimately nest a job below ``/locations`` or
+        ``/departments``. Only the complete profile/navigation route is noise;
+        a route with a later ``/jobs/<id>`` segment remains a valid posting.
+        """
+        return bool(re.fullmatch(
+            r"/(?:[a-z]{2}(?:-[a-z]{2})?/)?"
+            r"(?:people|locations|departments|posts|stories)(?:/[^/]+)?",
+            path,
+            re.IGNORECASE,
+        ))
+
+    @staticmethod
     def _job_title_from_link_html(link_html: str) -> str:
         """Extract a title from a job-card link without inheriting card copy.
 
@@ -1466,6 +1484,7 @@ class GenericFetcher(CareerFetcher):
         browser fallback can still click the board's own load-more control.
         """
         jobs = []
+        seen_urls = set()
         decoder = json.JSONDecoder()
 
         def format_location(value) -> str:
@@ -1536,7 +1555,8 @@ class GenericFetcher(CareerFetcher):
                 # props/pageProps. Reuse the recursive response parser rather
                 # than assuming a particular framework schema.
                 for job in self._extract_jobs_from_json(script_payload, base_url):
-                    if job.canonical_url not in {item.canonical_url for item in jobs}:
+                    if job.canonical_url not in seen_urls:
+                        seen_urls.add(job.canonical_url)
                         jobs.append(job)
             except (TypeError, ValueError):
                 continue
@@ -1553,7 +1573,8 @@ class GenericFetcher(CareerFetcher):
             try:
                 state, _ = decoder.raw_decode(page_html[match.end():])
                 for job in self._extract_jobs_from_json(state, base_url):
-                    if job.canonical_url not in {item.canonical_url for item in jobs}:
+                    if job.canonical_url not in seen_urls:
+                        seen_urls.add(job.canonical_url)
                         jobs.append(job)
             except (TypeError, ValueError):
                 continue
@@ -1605,7 +1626,8 @@ class GenericFetcher(CareerFetcher):
                     ).strip(),
                     source="generic",
                 )
-                if job.canonical_url not in {existing.canonical_url for existing in jobs}:
+                if job.canonical_url not in seen_urls:
+                    seen_urls.add(job.canonical_url)
                     jobs.append(job)
         return jobs
 

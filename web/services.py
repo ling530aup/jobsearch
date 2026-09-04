@@ -97,3 +97,7 @@ class UnloadedCompanyService:
             "registry_total": registry_count,
             "unloaded_total": unloaded_count,
         }
+
+    def update_applied(self, company_id: int, applied: bool):
+        """Persist the manual application state for one unloaded company."""
+        return self.database.update_unloaded_company_applied(company_id, applied)

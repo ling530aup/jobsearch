@@ -24,6 +24,7 @@ ATS_PATTERNS: Mapping[str, Sequence[str]] = {
     "workable": [r"apply\.workable\.com"],
     "smartrecruiters": [r"(?:jobs|careers)\.smartrecruiters\.com"],
     "teamtailor": [r"\.teamtailor\.com"],
+    "pinpoint": [r"\.pinpointhq\.com"],
     "icims": [r"\.icims\.com"],
     "oracle": [r"\.oraclecloud\.com/(?:hcmUI|hcmRestApi)"],
     "avature": [r"\.avature\.(?:net|com)"],
@@ -51,10 +52,14 @@ HTML_INDICATORS: Mapping[str, Sequence[str]] = {
     "successfactors": [
         "careerjobsearchcontroller", "portalcareer?company=",
         "portalcareer?career_company=",
+        # Branded SAP career sites keep the public catalogue on the employer's
+        # domain, but retain these SAP-owned assets and search bootstrap code.
+        "rmkcdn.successfactors.com", "platform/js/search/search.js",
     ],
     "workable": ["apply.workable.com"],
     "smartrecruiters": ["smartrecruiters.com"],
     "teamtailor": ["teamtailor.com"],
+    "pinpoint": ["pinpointhq.com", "/postings.json"],
     "icims": ["icims.com"],
     "oracle": ["candidateexperience", "hcmui/candidateexperience"],
     "avature": ["avature.net", "avature.com"],

@@ -4,6 +4,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from sync_unloaded_companies import (
+    CompanyCandidate,
     RegistryCompanySource,
     UnloadedCompanyRepository,
     UnloadedCompanySync,
@@ -25,8 +26,9 @@ class FakeRepository:
 
 
 class FakeCursor:
-    def __init__(self):
+    def __init__(self, rows=None):
         self.operations = []
+        self.rows = rows or []
 
     def execute(self, statement):
         self.operations.append(("execute", statement))
@@ -34,13 +36,16 @@ class FakeCursor:
     def executemany(self, statement, rows):
         self.operations.append(("executemany", statement, rows))
 
+    def fetchall(self):
+        return self.rows
+
     def close(self):
         pass
 
 
 class FakeConnection:
-    def __init__(self):
-        self.cursor_instance = FakeCursor()
+    def __init__(self, rows=None):
+        self.cursor_instance = FakeCursor(rows)
         self.committed = False
         self.closed = False
 
@@ -68,8 +73,20 @@ class FakeMySQLStore:
 
 
 class FakeUnloadedCompanyDatabase:
+    def __init__(self):
+        self.applied_updates = []
+
     def list_unloaded_companies(self):
-        return [{"name": "Beta", "career_url": "https://beta.example"}]
+        return [{
+            "id": 4,
+            "name": "Beta",
+            "career_url": "https://beta.example",
+            "applied": False,
+        }]
+
+    def update_unloaded_company_applied(self, company_id, applied):
+        self.applied_updates.append((company_id, applied))
+        return {"id": company_id, "applied": applied}
 
 
 class UnloadedCompanySyncTests(unittest.TestCase):
@@ -93,24 +110,40 @@ class UnloadedCompanySyncTests(unittest.TestCase):
         connection = FakeConnection()
         repository = UnloadedCompanyRepository(FakeMySQLStore(connection))
         count = repository.replace_all([
-            type("Candidate", (), {"name": "Alpha", "career_url": "https://alpha.example"})(),
+            CompanyCandidate("Alpha", "https://alpha.example"),
         ])
 
         self.assertEqual(count, 1)
         self.assertTrue(connection.committed)
         self.assertTrue(connection.closed)
         self.assertEqual(connection.cursor_instance.operations[0], (
+            "execute", "SELECT name, applied FROM unloaded_companies"
+        ))
+        self.assertEqual(connection.cursor_instance.operations[1], (
             "execute", "DELETE FROM unloaded_companies"
         ))
-        self.assertEqual(connection.cursor_instance.operations[1][0], "executemany")
+        self.assertEqual(connection.cursor_instance.operations[2][0], "executemany")
+
+    def test_replace_all_preserves_applied_for_companies_still_unloaded(self):
+        connection = FakeConnection([("Beta", 1)])
+        repository = UnloadedCompanyRepository(FakeMySQLStore(connection))
+
+        repository.replace_all([
+            CompanyCandidate("BETA", "https://beta.example"),
+        ])
+
+        inserted_rows = connection.cursor_instance.operations[2][2]
+        self.assertEqual(inserted_rows, [("BETA", "https://beta.example", True)])
 
     def test_dashboard_service_returns_companies_and_total(self):
-        payload = UnloadedCompanyService(
-            FakeUnloadedCompanyDatabase(), Path("companies_registry.json")
-        ).list_companies()
+        database = FakeUnloadedCompanyDatabase()
+        service = UnloadedCompanyService(database, Path("companies_registry.json"))
+        payload = service.list_companies()
 
         self.assertEqual(payload["total"], 1)
         self.assertEqual(payload["companies"][0]["name"], "Beta")
+        self.assertEqual(service.update_applied(4, True), {"id": 4, "applied": True})
+        self.assertEqual(database.applied_updates, [(4, True)])
 
 
 if __name__ == "__main__":

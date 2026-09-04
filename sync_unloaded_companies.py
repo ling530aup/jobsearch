@@ -67,16 +67,28 @@ class UnloadedCompanyRepository:
             connection.close()
 
     def replace_all(self, companies: Iterable[CompanyCandidate]) -> int:
-        """Clear stale rows, then insert the current unloaded-company set."""
-        rows = [(company.name, company.career_url) for company in companies]
+        """Replace stale rows while preserving application state by company name."""
         connection = self.mysql_store._connect(self.mysql_store.schema)
         try:
             cursor = connection.cursor()
+            # Preserve the dashboard-owned flag for companies that remain in
+            # the refreshed list. Removed companies still disappear entirely.
+            cursor.execute("SELECT name, applied FROM unloaded_companies")
+            previous_applied = {
+                str(name).strip().casefold(): bool(applied)
+                for name, applied in cursor.fetchall()
+            }
+            rows = [
+                (company.name, company.career_url,
+                 previous_applied.get(company.normalized_name, False))
+                for company in companies
+            ]
             # A full refresh removes companies loaded by batches since the prior run.
             cursor.execute("DELETE FROM unloaded_companies")
             if rows:
                 cursor.executemany(
-                    "INSERT INTO unloaded_companies (name, career_url) VALUES (%s, %s)",
+                    "INSERT INTO unloaded_companies (name, career_url, applied) "
+                    "VALUES (%s, %s, %s)",
                     rows,
                 )
             connection.commit()

@@ -29,7 +29,7 @@ ARGUS_PORT=9000 ./venv/bin/python web/server.py
 
 ## 数据与 API 边界
 
-页面只从 MySQL 的 `jobs`、`companies` 与 `crawl_runs` 表读取职位和运行历史，不读取 `jobs.json`。职位结果是全局数据库视图，支持公司、地点、职位标题和申请状态筛选；列表按页加载。`applied` checkbox 会通过 `PATCH /api/jobs/<id>/applied` 直接更新数据库。
+页面只从 MySQL 的 `jobs`、`companies`、`crawl_runs` 与 `unloaded_companies` 表读取数据，不读取 `jobs.json`。职位结果是全局数据库视图，支持公司、地点、职位标题和申请状态筛选；列表按页加载。职位和未加载公司的 `applied` checkbox 分别通过 `PATCH /api/jobs/<id>/applied` 与 `PATCH /api/unloaded-companies/<id>/applied` 直接更新数据库。
 
 公司和地点筛选位于各自表头的多选下拉列表中，可搜索并勾选多个精确选项。职位标题筛选位于表头，按空格拆分关键词并执行包含匹配，例如 `software engineer` 会匹配同时含有两个词的职位。
 

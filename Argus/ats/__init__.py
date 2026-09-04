@@ -24,6 +24,8 @@ from .google import GoogleFetcher
 from .tiktok import TikTokFetcher
 from .salesforce import SalesforceFetcher
 from .phenom import PhenomFetcher
+from .pinpoint import PinpointFetcher
+from .teamtailor import TeamtailorFetcher
 
 __all__ = [
     "CareerFetcher",
@@ -50,4 +52,6 @@ __all__ = [
     "TikTokFetcher",
     "SalesforceFetcher",
     "PhenomFetcher",
+    "PinpointFetcher",
+    "TeamtailorFetcher",
 ]

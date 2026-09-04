@@ -238,7 +238,7 @@ companies:
   ats_type: greenhouse
 - name: Hazelcast
   career_url: https://hazelcast.pinpointhq.com/
-  ats_type: unknown
+  ats_type: pinpoint
 - name: Heidi
   career_url: https://www.heidihealth.com/en-us/careers
   ats_type: unknown

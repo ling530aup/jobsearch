@@ -21,7 +21,12 @@ def extract_candidate_urls(page_html: str, base_url: str) -> list[str]:
     urls = []
     seen = set()
     for candidate in candidates:
-        url = urljoin(base_url, candidate.strip())
+        try:
+            url = urljoin(base_url, candidate.strip())
+        except ValueError:
+            # JavaScript URL-pattern regexes can look like absolute URLs but
+            # contain bracketed character classes, which urllib rejects.
+            continue
         if url not in seen:
             seen.add(url)
             urls.append(url)
@@ -50,7 +55,18 @@ def is_public_board_url(url: str, ats_type: Optional[str] = None) -> bool:
         return False
 
     if detected_type == "teamtailor":
-        return host not in {"www.teamtailor.com", "app.teamtailor.com", "teamtailor.com"}
+        return (
+            host not in {"www.teamtailor.com", "app.teamtailor.com", "teamtailor.com"}
+            and not any(part in path for part in (
+                "/people", "/locations", "/departments", "/posts", "/stories",
+            ))
+        )
+    if detected_type == "pinpoint":
+        return (
+            host.endswith(".pinpointhq.com")
+            and host not in {"www.pinpointhq.com", "app.pinpointhq.com"}
+            and not any(part in path for part in ("/admin", "/account", "/assets"))
+        )
     if detected_type == "icims":
         return (
             not host.startswith("cookie-policy-scripts.")
@@ -81,6 +97,11 @@ def is_public_board_url(url: str, ats_type: Optional[str] = None) -> bool:
     if detected_type == "workday" and "myworkdaysite.com" in host:
         parts = [part for part in path.split("/") if part]
         return not (parts == ["recruiting"])
+    if detected_type == "workday":
+        # A board whose route is explicitly internship-only is not a general
+        # careers catalogue. Do not let it displace a company's main careers
+        # page in the registry cache.
+        return not any("intern" in part for part in path.split("/") if part)
     if detected_type == "successfactors":
         return (
             not host.startswith("rmkcdn.")
@@ -121,6 +142,28 @@ def is_public_board_url(url: str, ats_type: Optional[str] = None) -> bool:
     return True
 
 
+def is_reusable_cached_board_url(url: str, ats_type: str) -> bool:
+    """Return whether a previously proven registry URL is safe to reuse.
+
+    Most ATS boards can be identified from their URL. SAP SuccessFactors also
+    supports employer-branded ``/search`` pages, so those URLs need a narrow
+    exception or every run falls back to the corporate landing page first.
+    This is only for a URL already persisted after returning jobs; it is not
+    used to classify new, arbitrary corporate pages.
+    """
+    if get_ats_type_from_url(url) == ats_type and is_public_board_url(url, ats_type):
+        return True
+    if ats_type != "successfactors":
+        return False
+
+    parsed = urlparse(url)
+    return (
+        parsed.scheme in {"http", "https"}
+        and bool(parsed.netloc)
+        and parsed.path.casefold().startswith(("/search", "/job/", "/go/search-jobs"))
+    )
+
+
 def normalize_ats_url(url: str, ats_type: str) -> str:
     """Turn a job-detail link into the corresponding public board URL."""
     url = re.sub(r"\\+/", "/", str(url))
@@ -147,6 +190,10 @@ def normalize_ats_url(url: str, ats_type: str) -> str:
             # Regional Lever hosts share the public board/API; persist the
             # canonical host so retries do not depend on a regional route.
             parsed = parsed._replace(netloc="jobs.lever.co")
+    elif ats_type == "teamtailor":
+        path = "/jobs"
+    elif ats_type == "pinpoint":
+        path = "/"
 
     return urlunparse(parsed._replace(
         path=path,
