@@ -712,6 +712,36 @@ class CrawlerResilienceTests(unittest.TestCase):
         fetcher._client = MalformedClient()
         self.assertEqual(fetcher._fetch_from_search_api(), [])
 
+    def test_workday_normalizes_partial_job_paths_to_public_board(self):
+        fetcher = WorkdayFetcher(
+            "Acme", "https://acme.wd1.myworkdayjobs.com/en-US/External"
+        )
+
+        self.assertEqual(
+            fetcher._job_url("/job/London/123"),
+            "https://acme.wd1.myworkdayjobs.com/en-US/External/job/London/123",
+        )
+        self.assertEqual(
+            fetcher._job_url("/External/job/London/123"),
+            "https://acme.wd1.myworkdayjobs.com/en-US/External/job/London/123",
+        )
+        self.assertEqual(
+            fetcher._job_url("/en-US/External/job/London/123"),
+            "https://acme.wd1.myworkdayjobs.com/en-US/External/job/London/123",
+        )
+
+    def test_workday_job_url_keeps_absolute_public_path(self):
+        fetcher = WorkdayFetcher(
+            "Acme", "https://acme.wd1.myworkdayjobs.com/External"
+        )
+
+        self.assertEqual(
+            fetcher._job_url(
+                "https://acme.wd1.myworkdayjobs.com/External/job/London/123"
+            ),
+            "https://acme.wd1.myworkdayjobs.com/External/job/London/123",
+        )
+
     def test_workday_html_fallback_preserves_protocol_relative_job_url(self):
         class Response:
             status_code = 200
@@ -722,7 +752,10 @@ class CrawlerResilienceTests(unittest.TestCase):
         )
         fetcher._client = type("Client", (), {"get": lambda _self, _url: Response()})()
         jobs = fetcher._fetch_from_html()
-        self.assertEqual(jobs[0].url, "https://acme.wd1.myworkdayjobs.com/job/London/123")
+        self.assertEqual(
+            jobs[0].url,
+            "https://acme.wd1.myworkdayjobs.com/job/London/123",
+        )
 
     def test_successfactors_parses_reordered_anchor_attributes_and_pager(self):
         fetcher = SuccessFactorsFetcher("Acme", "https://jobs.acme.test/career")

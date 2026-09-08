@@ -3,7 +3,7 @@
 import re
 import json
 from typing import List, Optional
-from urllib.parse import urljoin, urlparse, parse_qs
+from urllib.parse import urlparse
 
 from .fetcher import CareerFetcher
 from ..models import Job
@@ -35,6 +35,41 @@ class WorkdayFetcher(CareerFetcher):
         if len(parts) >= 1:
             return parts[-1] if parts[-1] else (parts[-2] if len(parts) >= 2 else "")
         return ""
+
+    def _job_url(self, raw_path: str) -> str:
+        """Build a public Workday job URL from an API or HTML path.
+
+        Workday tenants do not return a consistent ``externalPath`` shape:
+        some include the locale and board path, while others return only the
+        job suffix.  The latter must be resolved below the configured public
+        board rather than directly below the host.
+        """
+        value = str(raw_path or "").strip()
+        if not value:
+            return ""
+        if value.startswith("//"):
+            return "https:" + value
+
+        parsed = urlparse(value)
+        if parsed.scheme and parsed.netloc:
+            return value
+
+        board_path = "/" + urlparse(self.career_url).path.strip("/")
+        if board_path == "/":
+            board_path = ""
+        path = "/" + value.lstrip("/")
+        if board_path and (path == board_path or path.startswith(board_path + "/")):
+            public_path = path
+        elif board_path and path.startswith("/" + self.company_path + "/"):
+            # The locale is sometimes omitted but the board name is kept.
+            board_parts = board_path.strip("/").split("/")
+            public_path = "/".join(board_parts[:-1] + path.strip("/").split("/"))
+            public_path = "/" + public_path
+        elif board_path:
+            public_path = board_path + path
+        else:
+            public_path = path
+        return f"https://{self.workday_host}{public_path}"
 
     def fetch_job_list(self) -> List[Job]:
         """Fetch jobs from Workday.
@@ -113,7 +148,7 @@ class WorkdayFetcher(CareerFetcher):
                     jobs.append(Job(
                         company=self.company_name,
                         title=title,
-                        url=f"https://{self.workday_host}{external_path}",
+                        url=self._job_url(external_path),
                         location=self._extract_location(job_data),
                         source="workday",
                     ))
@@ -161,7 +196,7 @@ class WorkdayFetcher(CareerFetcher):
                 jobs.append(Job(
                     company=self.company_name,
                     title=title,
-                    url=f"https://{self.workday_host}{external_path}",
+                    url=self._job_url(external_path),
                     location=self._extract_location(job_data),
                     source="workday",
                 ))
@@ -232,7 +267,7 @@ class WorkdayFetcher(CareerFetcher):
                     jobs.append(Job(
                         company=self.company_name,
                         title=title,
-                        url=f"{self.career_url}/{job_id}",
+                        url=self._job_url(job_id),
                         location=job_data.get("location", ""),
                         source="workday",
                     ))
@@ -257,7 +292,7 @@ class WorkdayFetcher(CareerFetcher):
                     if url not in seen and len(title.strip()) > 3:
                         seen.add(url)
                         # Make URL absolute if needed
-                        url = urljoin(self.career_url, url)
+                        url = self._job_url(url)
                         jobs.append(Job(
                             company=self.company_name,
                             title=title.strip(),
