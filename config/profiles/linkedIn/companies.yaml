@@ -395,6 +395,9 @@ companies:
 - name: Quo
   career_url: https://www.quo.com/careers
   ats_type: unknown
+- name: Rakuten
+  career_url: https://global.rakuten.com/corp/careers/engineer/
+  ats_type: unknown
 - name: Reflection
   career_url: https://reflection.ai/careers
   ats_type: unknown
@@ -451,6 +454,9 @@ companies:
   ats_type: unknown
 - name: Storio group
   career_url: https://www.storiogroup.com/work-with-us/
+  ats_type: unknown
+- name: Strategy
+  career_url: https://software.strategy.com/zh/careers
   ats_type: unknown
 - name: Stryker
   career_url: https://careers.stryker.com/
@@ -559,6 +565,9 @@ companies:
   ats_type: unknown
 - name: Zepz
   career_url: https://zepz.io/careers/
+  ats_type: unknown
+- name: Zoom
+  career_url: https://careers.zoom.us/home
   ats_type: unknown
 - name: Zscaler
   career_url: https://www.zscaler.com/careers
