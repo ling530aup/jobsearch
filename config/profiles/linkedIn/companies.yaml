@@ -347,6 +347,9 @@ companies:
 - name: Palantir Technologies
   career_url: https://www.palantir.com/careers/
   ats_type: unknown
+- name: Payermax
+  career_url: https://payermax.jobs.feishu.cn/referral/
+  ats_type: unknown
 - name: Pebl
   career_url: https://jobs.ashbyhq.com/pebl
   ats_type: ashby
